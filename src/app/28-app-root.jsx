@@ -184,14 +184,7 @@
             }, [items, invoices, notes, transactions, purchases, processingOrders, consignments, loading]);
 
 
-            useEffect(() => {
-                if (loading || !navigator.onLine || new URLSearchParams(window.location.search).has('ay_auth_bridge')) return;
-                const last = Date.parse(localStorage.getItem('anbaryar_cloud_last_backup') || '');
-                if (!last || Date.now() - last >= 24 * 60 * 60 * 1000) {
-                    const timer=setTimeout(() => { handleCloudUpload(true); }, 2500);
-                    return () => clearTimeout(timer);
-                }
-            }, [loading, items, invoices, notes, transactions, purchases, processingOrders, consignments, appSettings, cloudSyncConflict]);
+            // پشتیبان‌گیری خودکار روزانه‌ی ابری حذف شد: رکورد همگام‌سازی خودش نسخه‌ی ابری حساب است (پشتیبان دستی همچنان در دسترس است).
 
             // همگام‌سازی خودکار: ذخیره‌ی محلی همیشه اول انجام می‌شود؛ بعد از آن نسخه‌ی کامل به ابر می‌رود.
             // شروع اولیه از داده‌ی محلی/ابری تشخیص داده می‌شود و تغییرات بعدی با تأخیر کوتاه تجمیع می‌شوند.
@@ -213,8 +206,6 @@
                 const retry = () => {
                     if (navigator.onLine && document.visibilityState === 'visible') {
                         handleCloudSync('poll');
-                        const last = Date.parse(localStorage.getItem('anbary_cloud_last_backup') || '');
-                        if (!last || Date.now() - last >= 24 * 60 * 60 * 1000) handleCloudUpload(true);
                     }
                 };
                 window.addEventListener('online', retry);
@@ -1300,6 +1291,7 @@
                     const account = await AY_CLOUD.account();
                     setCloudAccount(account);
                     const ownerId = account?.user?.id || '';
+                    if (!ownerId) { setCloudSyncStatus('idle'); return; }
                     const sameOwner = !!ownerId && localStorage.getItem('anbary_cloud_sync_owner') === ownerId;
                     const localRevision = sameOwner ? Number(localStorage.getItem('anbary_cloud_sync_revision') || 0) : 0;
                     const currentLocalUpdated = localStorage.getItem('anbary_local_updated_at') || '';
@@ -1342,78 +1334,66 @@
                         return result;
                     };
 
-                    // اگر از بکاپ تاریخی قدیمی مهاجرت کرده‌ایم، آن را به رکورد همگام‌سازی فعال تبدیل کن.
-                    // در غیر این صورت revision صفر باقی می‌ماند و هر بار مثل ورود اولیه تعارض نشان می‌دهد.
-                    if (sameOwner && localRevision === 0 && remoteMeta.exists && remoteMeta.legacy) {
-                        await pushLocal(0);
-                        return;
-                    }
+                    // ───── مدل ساده (مثل Google Drive): ابر همیشه «آخرین ذخیره‌ی حساب» است. ─────
+                    // ۱) دستگاه خالی هرگز روی ابر نوشته نمی‌شود. ۲) هر داده‌ی محلی که قرار است جایگزین شود، قبلش نگه‌داری می‌شود.
+                    // ۳) هیچ دیالوگ «انتخاب نسخه‌ی مبنا» وجود ندارد.
+                    const localHasRealData = !!(items.length || invoices.length || notes.length || transactions.length || purchases.length || processingOrders.length || consignments.length);
+                    const markerOwner = localStorage.getItem('anbary_cloud_sync_owner') || '';
+                    const markerIsOtherRealAccount = !!markerOwner && markerOwner !== ownerId && AY_LIVE.isRealOwner(markerOwner);
+                    const emptyRecord = { snapshot: { data: { items: [], invoices: [], notes: [], transactions: [], purchases: [], processingOrders: [], consignments: [] }, embedded: { invDb: { products: [], history: [] } } }, revision: 0 };
+                    const startFromNothing = async () => {
+                        if (markerIsOtherRealAccount) {
+                            // داده‌های این دستگاه مال حساب دیگری بوده؛ حساب جدید خالی شروع می‌شود.
+                            if (localHasRealData) await AY_LIVE.stashLocal(markerOwner);
+                            await applyCloudSyncRecord(emptyRecord, ownerId);
+                            toast.show('این حساب هنوز اطلاعاتی در فضای ابری ندارد؛ با اطلاعات خالی شروع شد. نسخه‌ی قبلی این دستگاه نگه‌داری شد.');
+                        } else if (localHasRealData) {
+                            await pushLocal(0);
+                        } else {
+                            setCloudSyncStatus('synced');
+                        }
+                    };
 
-                    // در poll عادی فقط متادیتا خوانده می‌شود؛ snapshot حجیم تنها هنگام تغییر revision دریافت می‌شود.
+                    // poll عادی: revision یکی است و فقط متادیتا کافی است.
                     if (sameOwner && localRevision > 0 && remoteMeta.exists && Number(remoteMeta.revision) === localRevision) {
                         if (localDirty) await pushLocal(localRevision);
                         else setCloudSyncStatus('synced');
                         return;
                     }
-                    if (sameOwner && localRevision === 0 && !remoteMeta.exists) {
-                        await pushLocal(0);
-                        return;
-                    }
+                    if (!remoteMeta.exists) { await startFromNothing(); return; }
 
-                    const remote = remoteMeta.exists ? await AY_CLOUD.syncGet() : null;
-                    if (localChangedDuringRequest()) {
-                        if (remote && Number(remote.revision) > localRevision) {
-                            setCloudSyncConflict({ remote, revision: remote.revision, reason: 'local-changed-during-pull' });
-                            setCloudSyncStatus('conflict');
-                            toast.show('هنگام دریافت نسخه‌ی ابری، اطلاعات این دستگاه هم تغییر کرد؛ برای جلوگیری از جایگزینی ناخواسته، نسخه‌ی مبنا را انتخاب کن.');
-                        } else {
-                            retryAfterSync = true;
+                    const remote = await AY_CLOUD.syncGet();
+                    if (localChangedDuringRequest()) { retryAfterSync = true; return; }
+                    if (!remote) { await startFromNothing(); return; }
+
+                    // دستگاهی که هنوز با این حساب همگام نشده: ابر مرجع است (داده‌ی محلیِ موجود قبلش نگه‌داری می‌شود).
+                    if (!(sameOwner && localRevision > 0)) {
+                        if (localHasRealData) {
+                            await AY_LIVE.stashLocal(markerOwner || 'local');
+                            toast.show('اطلاعات حساب شما از فضای ابری بارگذاری شد؛ نسخه‌ی قبلی این دستگاه نگه‌داری شد.');
                         }
+                        await applyCloudSyncRecord(remote, ownerId);
                         return;
                     }
 
-                    if (!remote) {
-                        if (localRevision > 0) {
-                            setCloudSyncConflict({ remote: null, revision: 0, reason: 'missing' });
-                            setCloudSyncStatus('conflict');
-                            toast.show('نسخه‌ی ابری قبلی پیدا نشد؛ برای جلوگیری از حذف داده‌ها، از بخش پشتیبان‌گیری نسخه‌ی مبنا را انتخاب کن.');
-                        } else {
-                            await pushLocal(0);
-                        }
-                        return;
-                    }
-
-                    if (!sameOwner || localRevision === 0) {
-                        if (!localHasData) {
-                            await applyCloudSyncRecord(remote, ownerId);
-                        } else {
-                            setCloudSyncConflict({ remote, revision: remote.revision, reason: 'first-link' });
-                            setCloudSyncStatus('conflict');
-                            toast.show('نسخه‌ی محلی و ابری هر دو اطلاعات دارند؛ برای همگام‌سازی اولیه، نسخه‌ی مبنا را انتخاب کن.');
-                        }
-                        return;
-                    }
-
-                    if (remote.revision === localRevision) {
+                    const remoteRevision = Number(remote.revision);
+                    if (remoteRevision === localRevision) {
                         if (localDirty) await pushLocal(localRevision);
                         else setCloudSyncStatus('synced');
                         return;
                     }
+                    if (!localDirty) { await applyCloudSyncRecord(remote, ownerId); return; }
 
-                    if (remote.revision > localRevision) {
-                        if (localDirty) {
-                            setCloudSyncConflict({ remote, revision: remote.revision, reason: 'both-changed' });
-                            setCloudSyncStatus('conflict');
-                            toast.show('تغییر هم‌زمان در چند دستگاه شناسایی شد؛ هیچ نسخه‌ای خودکار جایگزین نشد.');
-                        } else {
-                            await applyCloudSyncRecord(remote, ownerId);
-                        }
-                        return;
+                    // هر دو طرف تغییر کرده‌اند: آخرین ذخیره برنده است و نسخه‌ی بازنده کنار گذاشته می‌شود.
+                    const localTime = Date.parse(localStorage.getItem('anbary_local_updated_at') || '') || 0;
+                    const remoteTime = Date.parse(remote.updatedAt || remoteMeta.updatedAt || '') || 0;
+                    if (localTime > remoteTime) {
+                        await pushLocal(remoteRevision);
+                    } else {
+                        await AY_LIVE.stashLocal(markerOwner || 'local');
+                        await applyCloudSyncRecord(remote, ownerId);
+                        toast.show('هم‌زمان در دو دستگاه تغییر ثبت شده بود؛ آخرین ذخیره حفظ شد و نسخه‌ی قبلی این دستگاه نگه‌داری شد.');
                     }
-
-                    setCloudSyncConflict({ remote, revision: remote.revision, reason: 'server-older' });
-                    setCloudSyncStatus('conflict');
-                    toast.show('نسخه‌ی محلی از نسخه‌ی ابری جدیدتر است؛ قبل از ادامه، نسخه‌ی مبنا را انتخاب کن.');
                 } catch (err) {
                     console.warn('Cloud sync did not complete:', err);
                     setCloudSyncStatus(navigator.onLine ? 'error' : 'offline');

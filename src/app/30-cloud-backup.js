@@ -214,13 +214,13 @@ const AY_CLOUD = (() => {
         if (sessionPromise) return await sessionPromise;
         sessionPromise = (async () => {
             const sb = await client();
-            let { data: { session } } = await sb.auth.getSession();
-            if (!session) {
-                const result = await sb.auth.signInAnonymously();
-                if (result.error) throw result.error;
-                session = result.data.session;
+            const { data: { session } } = await sb.auth.getSession();
+            // ورود خودکار/ناشناس حذف شد: فقط وقتی کاربر خودش با Google یا ایمیل وارد شده باشد، ابر فعال است.
+            if (!session?.access_token) {
+                const err = new Error('برای استفاده از فضای ابری ابتدا با Google یا ایمیل وارد شو.');
+                err.code = 'NOT_SIGNED_IN';
+                throw err;
             }
-            if (!session?.access_token) throw new Error('ورود ابری انجام نشد.');
             return session;
         })();
         try { return await sessionPromise; }
@@ -418,15 +418,12 @@ const AY_CLOUD = (() => {
                 popup.document.body.innerHTML = '<main dir="rtl" style="font:16px Tahoma,Arial,sans-serif;background:#f1f5f9;color:#0f172a;min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px"><div><strong style="font-size:20px">انبار یار</strong><p style="line-height:2;color:#64748b">در حال آماده‌سازی ورود امن با Google…</p></div></main>';
             } catch (_) {}
             const sb = await client();
-            // Linking must preserve the anonymous/current account before the Google provider is attached.
-            if (link) await session();
             const redirect = new URL(AY_CLOUD_SITE_URL);
             redirect.searchParams.set('ay_auth_bridge', nonce);
             redirect.searchParams.set('ay_auth_mode', isLocalFile ? 'offline' : 'popup');
             const options = { redirectTo: redirect.toString(), skipBrowserRedirect: true, scopes: 'openid email profile' };
-            const result = link
-                ? await sb.auth.linkIdentity({ provider, options })
-                : await sb.auth.signInWithOAuth({ provider, options });
+            // مدل ساده: هر ایمیلی وارد شود، دیتای همان ایمیل بارگذاری می‌شود (بدون حساب موقت و بدون «اتصال» جداگانه).
+            const result = await sb.auth.signInWithOAuth({ provider, options });
             if (result.error) throw result.error;
             if (!result.data?.url) throw new Error('نشانی ورود گوگل دریافت نشد.');
             popup.location.replace(result.data.url);
@@ -449,7 +446,9 @@ const AY_CLOUD = (() => {
         list: async () => await call('list'),
         account: async () => {
             const sb = await client();
-            const current = await session();
+            let current;
+            try { current = await session(); }
+            catch (err) { if (err?.code === 'NOT_SIGNED_IN') return { user: null, identities: [] }; throw err; }
             const { data, error } = await sb.auth.getUserIdentities();
             if (error) throw error;
             return { user: current.user, identities: data?.identities || [] };
@@ -465,7 +464,7 @@ const AY_CLOUD = (() => {
             });
             return data.subscription;
         },
-        linkGoogle: async () => await oauth('google', true),
+        linkGoogle: async () => await oauth('google', false),
         signInGoogle: async () => await oauth('google', false),
         signInEmail: async (email) => {
             const sb = await client();

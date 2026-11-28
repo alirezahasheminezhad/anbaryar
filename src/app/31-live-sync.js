@@ -4,14 +4,12 @@
 //## ترتیب در build.py: بعد از 30-cloud-backup.js و قبل از 29-boot.jsx (که منتظر AY_LIVE.ready می‌ماند).
 const AY_LIVE = (() => {
     const isBridge = new URLSearchParams(window.location.search).has('ay_auth_bridge');
-    const LIVE_BUILD = '10.25-live-sync';
+    const LIVE_BUILD = '10.27-simple-cloud-model';
     const DEVICE_KEY = 'anbaryar_cloud_device_id';
     const OWNER_KEY = 'anbary_cloud_sync_owner';
     const REV_KEY = 'anbary_cloud_sync_revision';
     const META_KEY = 'anbaryar_live_owner_meta_v1';     // {owners:{id:{anon,email,seen}}, lastReal:id}
-    const PENDING_KEY = 'anbaryar_live_pending_switch_v1';
     const STASH_PREFIX = 'ay_stash:';
-    const SYNC_MARKERS = ['anbary_cloud_sync_owner', 'anbary_cloud_sync_revision', 'anbary_cloud_sync_local_updated_at', 'anbary_cloud_sync_force_dirty'];
     // کلیدهایی که «دیتابیس همین حساب» را نگه می‌دارند؛ فقط همین‌ها هنگام تعویض حساب کنار گذاشته می‌شوند.
     const DATA_LS_KEYS = [STORAGE_KEY, SETTINGS_KEY, 'freightAppData_v2', 'autoBackup', 'anbary_local_updated_at', 'anbaryar_local_updated_at'];
     const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -213,24 +211,10 @@ const AY_LIVE = (() => {
             db.close();
         } catch (_) {}
     };
-    const idbRemove = async (key) => {
-        const db = await openAYDB();
-        await new Promise((resolve, reject) => { const tx = db.transaction(IDB_STORE, 'readwrite'); tx.objectStore(IDB_STORE).delete(key); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
-        db.close();
-    };
     const isUnsynced = () => {
         const updated = localStorage.getItem('anbary_local_updated_at') || '';
         const synced = localStorage.getItem('anbary_cloud_sync_local_updated_at') || '';
         return !!localStorage.getItem('anbary_cloud_sync_force_dirty') || (!!updated && updated !== synced);
-    };
-    const showOverlay = (text) => {
-        if (!document.body) return;
-        const box = document.createElement('div');
-        box.id = 'ay-live-switch-overlay';
-        box.dir = 'rtl';
-        box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.88);color:#fff;display:flex;align-items:center;justify-content:center;font:700 16px Vazirmatn,Tahoma,sans-serif;text-align:center;padding:24px;line-height:2';
-        box.textContent = text;
-        document.body.appendChild(box);
     };
     const downloadStash = (stash, label) => {
         try {
@@ -243,51 +227,34 @@ const AY_LIVE = (() => {
             setTimeout(() => URL.revokeObjectURL(url), 4000);
         } catch (_) {}
     };
-    // مرحله‌ی ۱ (همین‌جا): نسخه‌ی امن حساب قبلی ذخیره و تأیید می‌شود، سپس صفحه رفرش می‌شود.
-    // مرحله‌ی ۲ (بعد از رفرش، قبل از رندر برنامه): داده‌ی محلی پاک می‌شود تا ذخیره‌ی پس‌زمینه‌ی state قدیمی آن را برنگرداند.
-    const requestSwitch = async (prevId, prevMeta, nextUser) => {
-        showOverlay('در حال تعویض حساب… داده‌های حساب قبلی امن نگه‌داری و اطلاعات حساب جدید بارگذاری می‌شود.');
-        try {
-            const ls = {};
-            DATA_LS_KEYS.forEach(key => { const v = localStorage.getItem(key); if (v != null) ls[key] = v; });
-            let secure = null, fallback = null;
-            try { secure = await idbGet(IDB_DATA_KEY); } catch (_) {}
-            try { fallback = await idbGet(IDB_FALLBACK_KEY); } catch (_) {}
-            const stash = {
-                v: 1, ownerId: prevId, email: prevMeta?.email || '', savedAt: new Date().toISOString(),
-                unsynced: isUnsynced(), localStorage: ls, secure, fallback,
-                invDb: { products: await readStore('InvDB_v4', 'products'), history: await readStore('InvDB_v4', 'history') }
-            };
-            await idbPut(STASH_PREFIX + prevId, stash);
-            const check = await idbGet(STASH_PREFIX + prevId);
-            if (!check || check.savedAt !== stash.savedAt) throw new Error('نسخه‌ی امن حساب قبلی تأیید نشد.');
-            if (stash.unsynced) downloadStash(stash, prevMeta?.email || prevId.slice(0, 8));
-            localStorage.setItem(PENDING_KEY, JSON.stringify({ prevId, nextId: nextUser.id, email: nextUser.email || '', at: Date.now() }));
-            window.location.reload();
-            await sleep(15000);   // هیچ ادامه‌ای از همگام‌سازی قدیمی نباید اجرا شود (داده‌ی حساب قبلی به حساب جدید نرود).
-        } catch (err) {
-            console.warn('تعویض خودکار حساب انجام نشد:', err);
-            document.getElementById('ay-live-switch-overlay')?.remove();
-            notifyToast('تعویض خودکار حساب انجام نشد؛ داده‌های این دستگاه دست‌نخورده ماند.', null, 9000);
-        }
+    // نگه‌داری نسخه‌ی محلی پیش از جایگزینی با نسخه‌ی ابری: در IndexedDB (ay_stash:<کلید>) ذخیره و تأیید می‌شود؛
+    // اگر هنوز همگام‌نشده بود، یک فایل JSON هم دانلود می‌شود. در صورت شکست، خطا پرتاب می‌شود و جایگزینی انجام نمی‌شود.
+    const stashLocal = async (label) => {
+        const key = STASH_PREFIX + String(label || 'local');
+        const ls = {};
+        DATA_LS_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v != null) ls[k] = v; });
+        let secure = null, fallback = null;
+        try { secure = await idbGet(IDB_DATA_KEY); } catch (_) {}
+        try { fallback = await idbGet(IDB_FALLBACK_KEY); } catch (_) {}
+        const stash = {
+            v: 1, label: String(label || 'local'), savedAt: new Date().toISOString(),
+            unsynced: isUnsynced(), localStorage: ls, secure, fallback,
+            invDb: { products: await readStore('InvDB_v4', 'products'), history: await readStore('InvDB_v4', 'history') }
+        };
+        await idbPut(key, stash);
+        const check = await idbGet(key);
+        if (!check || check.savedAt !== stash.savedAt) throw new Error('نسخه‌ی امن این دستگاه ذخیره نشد؛ جایگزینی انجام نشد.');
+        if (stash.unsynced) downloadStash(stash, String(label || 'local').slice(0, 8));
+        return true;
     };
+    const isRealOwner = (id) => !!id && readMeta().owners[id]?.anon === false;
     const onAccount = async (account) => {
         const user = account?.user;
         if (!user?.id || isBridge) return;
         const meta = readMeta();
-        const prevId = localStorage.getItem(OWNER_KEY) || '';
-        const anon = !!user.is_anonymous;
-        const hadPrevious = !!meta.owners[user.id];
-        meta.owners[user.id] = { anon, email: user.email || user.user_metadata?.email || '', seen: Date.now() };
-        // دستگاه تا حالا برای حساب واقعی دیگری استفاده شده و حالا حساب واقعیِ متفاوتی وارد شده → دیتابیس حساب جدید.
-        const oldReal = meta.lastReal;
-        const switching = !anon && !!oldReal && oldReal !== user.id && prevId !== user.id;
-        const prevMeta = meta.owners[oldReal] || {};
-        if (!anon) meta.lastReal = user.id;
+        meta.owners[user.id] = { anon: !!user.is_anonymous, email: user.email || user.user_metadata?.email || '', seen: Date.now() };
         writeMeta(meta);
         start();
-        if (switching) await requestSwitch(oldReal, prevMeta, user);
-        return hadPrevious;
     };
     if (!isBridge && AY_CLOUD && typeof AY_CLOUD.account === 'function') {
         const originalAccount = AY_CLOUD.account.bind(AY_CLOUD);
@@ -298,25 +265,6 @@ const AY_LIVE = (() => {
         };
     }
 
-    // ───────────── آماده‌سازی قبل از رندر ─────────────
-    const ready = (async () => {
-        if (isBridge) return;
-        let pending = null;
-        try { pending = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); } catch (_) {}
-        localStorage.removeItem(PENDING_KEY);   // همیشه پاک می‌شود تا حلقه‌ی رفرش ایجاد نشود
-        if (!pending || Date.now() - Number(pending.at || 0) > 10 * 60 * 1000) return;
-        try {
-            DATA_LS_KEYS.forEach(key => localStorage.removeItem(key));
-            SYNC_MARKERS.forEach(key => localStorage.removeItem(key));
-            await idbRemove(IDB_DATA_KEY);
-            await idbRemove(IDB_FALLBACK_KEY);
-            await clearStore('InvDB_v4', 'products');
-            await clearStore('InvDB_v4', 'history');
-            setTimeout(() => notifyToast('حساب ' + (pending.email || 'جدید') + ' فعال شد؛ اطلاعات همین حساب از فضای ابری بارگذاری می‌شود. نسخه‌ی محلی حساب قبلی نگه‌داری شد.', null, 10000), 3500);
-        } catch (err) { console.warn('پاک‌سازی داده‌ی حساب قبلی کامل نشد:', err); }
-    })();
-    const readyWithTimeout = Promise.race([ready, sleep(6000)]).catch(() => {});
-
     // ───────────── راه‌اندازی ─────────────
     if (!isBridge) {
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') start(); else stop(); });
@@ -324,5 +272,5 @@ const AY_LIVE = (() => {
         window.addEventListener('offline', stop);
         setTimeout(start, 2500);
     }
-    return { ready: readyWithTimeout, state, start, stop, deviceId, deviceLabel };
+    return { ready: Promise.resolve(), state, start, stop, deviceId, deviceLabel, stashLocal, isRealOwner };
 })();
