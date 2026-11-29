@@ -9,7 +9,7 @@
         const IDB_DATA_KEY = 'secure-data';
         const IDB_FALLBACK_KEY = 'plain-data-fallback';
         const APP_SCHEMA_VERSION = 11;
-        const APP_BUILD = '10.28-safe-history';
+        const APP_BUILD = '10.29-safe-fixes';
 
         // ------------------------------------------------------------------
         // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -79,6 +79,18 @@
         const getSecurityConfig = () => { try { return JSON.parse(localStorage.getItem(SECURITY_KEY) || 'null'); } catch(e) { return null; } };
         const TRUSTED_UNLOCK_KEY = 'anbaryar_trusted_unlock_v1';
         const TRUSTED_UNLOCK_TTL = 30 * 60 * 1000;
+        // کلیدهای مخصوص همین دستگاه (توکن ورود، شناسه‌ی دستگاه، وضعیت همگام‌سازی) نه در بکاپ می‌روند و نه از بکاپ برمی‌گردند.
+        const isDeviceOnlyKey = (k) => k.startsWith('sb-') || k.startsWith('anbary_cloud_sync_') || k.startsWith('anbaryar_cloud_device_id') ||
+            [TRUSTED_UNLOCK_KEY, 'anbary_local_updated_at', 'anbaryar_cloud_last_backup', 'anbaryar_live_owner_meta_v1'].includes(k);
+        // تا وقتی کاربر فعال است، مهلت قفل خودکار از آخرین فعالیت حساب می‌شود.
+        const touchTrustedUnlock = () => {
+            try {
+                const rec = JSON.parse(sessionStorage.getItem(TRUSTED_UNLOCK_KEY) || 'null');
+                const ttl = Number(loadSettings().autoLockMinutes) * 60 * 1000;
+                if (!rec || !(ttl > 0) || Number(rec.until) <= Date.now()) return;
+                sessionStorage.setItem(TRUSTED_UNLOCK_KEY, JSON.stringify({ ...rec, until: Date.now() + ttl }));
+            } catch (e) {}
+        };
         const rememberTrustedUnlock = async (key, minutes = loadSettings().autoLockMinutes) => {
             try {
                 const ttlMinutes = Number(minutes);

@@ -74,23 +74,6 @@
                 window.addEventListener('anbaryar:open-security',fn);
                 return ()=>window.removeEventListener('anbaryar:open-security',fn);
             },[]);
-            useEffect(()=>{
-                let timer=null;
-                const schedule=()=>{
-                    if(timer) clearTimeout(timer);
-                    if(!getSecurityConfig()) return; // بدون رمز، قفل خودکار معنا ندارد (حالت دمو/بدون رمز)
-                    const configured=Number(appSettings.autoLockMinutes||0);
-                    if(!configured) return;
-                    const remaining=trustedUnlockRemaining();
-                    const delay=remaining>0 ? remaining : configured*60000;
-                    timer=setTimeout(()=>window.dispatchEvent(new Event('anbaryar:lock')), Math.max(1000, delay));
-                };
-                schedule();
-                const fn=()=>schedule();
-                window.addEventListener('anbaryar:auto-lock-changed',fn);
-                window.addEventListener('anbaryar:trusted-unlock-refreshed',fn);
-                return ()=>{if(timer)clearTimeout(timer);window.removeEventListener('anbaryar:auto-lock-changed',fn);window.removeEventListener('anbaryar:trusted-unlock-refreshed',fn)};
-            },[appSettings.autoLockMinutes]);
             const toast = useToast();
             const confirmAction = useConfirm();
 
@@ -1143,7 +1126,7 @@
             const handleSystemBackup = async () => {
                 try {
                     const local = {};
-                    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && (k !== TRUSTED_UNLOCK_KEY && !k.startsWith('sb-') && !k.startsWith('anbary_cloud_sync_') && k !== 'anbary_cloud_last_backup' && k !== 'anbary_local_updated_at' && k !== 'anbary_cloud_device_id')) local[k]=localStorage.getItem(k); }
+                    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && !isDeviceOnlyKey(k)) local[k]=localStorage.getItem(k); }
                     let secureEnvelope=null; try { secureEnvelope=await idbGet(IDB_DATA_KEY); } catch(e) {}
                     const data = {
                         format:'ANBARYAR_FULL_BACKUP', version:2, appBuild:APP_BUILD, schemaVersion:APP_SCHEMA_VERSION, date:new Date().toISOString(),
@@ -1164,7 +1147,7 @@
 
             const makeCloudBackupSnapshot = async () => {
                 const local = {};
-                for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k!==TRUSTED_UNLOCK_KEY) local[k]=localStorage.getItem(k); }
+                for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && !isDeviceOnlyKey(k)) local[k]=localStorage.getItem(k); }
                 let secureEnvelope=null; try { secureEnvelope=await idbGet(IDB_DATA_KEY); } catch(e) {}
                 return {
                     format:'ANBARYAR_FULL_BACKUP', version:2, appBuild:APP_BUILD, schemaVersion:APP_SCHEMA_VERSION, date:new Date().toISOString(),
@@ -1205,10 +1188,10 @@
             };
 
             const getCloudDeviceId = () => {
-                let id = localStorage.getItem('anbaryar_cloud_device_id');
+                let id = localStorage.getItem('anbaryar_cloud_device_id_v2');
                 if (!id) {
                     id = (window.crypto?.randomUUID ? crypto.randomUUID() : 'ay-' + Date.now() + '-' + Math.random().toString(36).slice(2));
-                    localStorage.setItem('anbaryar_cloud_device_id', id);
+                    localStorage.setItem('anbaryar_cloud_device_id_v2', id);
                 }
                 return id;
             };
@@ -1218,7 +1201,8 @@
                 const source = raw?.format === 'ANBARYAR_FULL_BACKUP'
                     ? (raw.data || {})
                     : (raw?.data && (raw.data.items || raw.data.invoices) ? raw.data : raw);
-                const restored = normalizeData(JSON.parse(JSON.stringify(source || {})));
+                if (!Array.isArray(source?.items)) throw new Error('ساختار نسخه‌ی ابری معتبر نیست.');
+                const restored = normalizeData(JSON.parse(JSON.stringify(source)));
                 if (!Array.isArray(restored.items) || !Array.isArray(restored.invoices)) throw new Error('ساختار نسخه‌ی ابری معتبر نیست.');
 
                 ayDataGenRef.current++;
@@ -1237,8 +1221,7 @@
                 }
                 if (raw?.localStorage && typeof raw.localStorage === 'object') {
                     Object.entries(raw.localStorage).forEach(([key, value]) => {
-                        if (key === TRUSTED_UNLOCK_KEY || key === SECURITY_KEY || key === STORAGE_KEY) return;
-                        if (key.startsWith('anbary_cloud_sync_') || key === 'anbary_cloud_last_backup' || key === 'anbary_local_updated_at' || key === 'anbary_cloud_device_id' || key.startsWith('sb-')) return;
+                        if (key === SECURITY_KEY || key === STORAGE_KEY || isDeviceOnlyKey(key)) return;
                         try { localStorage.setItem(key, value); } catch(e) {}
                     });
                 }
@@ -1581,23 +1564,32 @@
                 finally { setCloudBusy(false); }
             };
 
+            // فایل «AccountSwitch» (نسخه‌ی نجات پیش از جایگزینی با ابر) ساختار خودش را دارد؛ به قالب بکاپ کامل تبدیل می‌شود.
+            const fromDeviceSafetyCopy = (raw) => {
+                if (!(raw?.v === 1 && raw.localStorage && raw.invDb)) return raw;
+                if (raw.secure) throw new Error('این نسخه‌ی نجات رمزنگاری‌شده است و از این دکمه قابل بازیابی نیست.');
+                const parse = (t) => { try { return JSON.parse(t); } catch (_) { return null; } };
+                const data = [raw.fallback, parse(raw.localStorage[STORAGE_KEY])].filter(d => Array.isArray(d?.items))
+                    .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0))[0];
+                return { format: 'ANBARYAR_FULL_BACKUP', data, settings: parse(raw.localStorage[SETTINGS_KEY]), localStorage: raw.localStorage, embedded: { invDb: raw.invDb } };
+            };
+
             const handleSystemRestore = (e) => {
                 const file = e.target.files?.[0];
                 if(!file) return;
                 const reader = new FileReader();
                 reader.onload = async (evt) => {
                     try {
-                        const raw = JSON.parse(evt.target?.result || 'null');
+                        const raw = fromDeviceSafetyCopy(JSON.parse(evt.target?.result || 'null'));
                         // پشتیبانی از چند نسل فرمت بکاپ: بکاپ کامل جدید، payload مستقیم،
                         // و فایل‌هایی که داده‌ها را داخل data قرار داده‌اند.
                         const source = raw?.format === 'ANBARYAR_FULL_BACKUP'
                             ? (raw.data || {})
                             : (raw?.data && (raw.data.items || raw.data.invoices) ? raw.data : raw);
-                        const restored = normalizeData(JSON.parse(JSON.stringify(source || {})));
-                        const hasCoreData = Array.isArray(restored.items) && Array.isArray(restored.invoices);
-                        if(!hasCoreData) throw new Error('ساختار بکاپ شناخته نشد یا فایل داده‌های اصلی را ندارد.');
+                        if(!Array.isArray(source?.items)) throw new Error('ساختار بکاپ شناخته نشد یا فایل داده‌های اصلی را ندارد.');
+                        const restored = normalizeData(JSON.parse(JSON.stringify(source)));
 
-                        const ok = await confirmAction('بازگردانی پشتیبان انجام شود؟ اطلاعات فعلی جایگزین می‌شود. قبل از جایگزینی یک پشتیبان خودکار ساخته می‌شود.');
+                        const ok = await confirmAction(`فایل شامل ${restored.items.length} کالا و ${restored.invoices.length} فاکتور است (الان: ${items.length} کالا و ${invoices.length} فاکتور). ` + 'بازگردانی پشتیبان انجام شود؟ اطلاعات فعلی جایگزین می‌شود. قبل از جایگزینی یک پشتیبان خودکار ساخته می‌شود.');
                         if(!ok) return;
 
                         // ابتدا یک نسخه از وضعیت فعلی نگه می‌داریم؛ خرابی بکاپ خارجی نباید
@@ -1649,7 +1641,7 @@
                         // ابزارهای داخلیِ بکاپ کامل همچنان برگردانده شوند، ولی کلید امنیتی/ورود موقت دست‌نخورده بماند.
                         if(raw?.localStorage && typeof raw.localStorage === 'object') {
                             Object.entries(raw.localStorage).forEach(([k,v]) => {
-                                if(k === TRUSTED_UNLOCK_KEY || k === SECURITY_KEY || k === STORAGE_KEY || k.startsWith('sb-') || k.startsWith('anbary_cloud_sync_') || k === 'anbary_cloud_last_backup' || k === 'anbary_local_updated_at' || k === 'anbary_cloud_device_id') return;
+                                if(k === SECURITY_KEY || k === STORAGE_KEY || isDeviceOnlyKey(k)) return;
                                 try { localStorage.setItem(k,v); } catch(e) {}
                             });
                         }
@@ -1916,7 +1908,7 @@
                                     {cloudError && <p className="mt-3 text-xs text-rose-600">{cloudError}</p>}
                                 </div>
                                 <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 mt-5">
-                                    <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-black text-slate-800">پشتیبان‌های ابری Supabase</h3><p className="text-xs text-slate-400 mt-1">نسخه خودکار روزانه؛ حداکثر ۳۰ نسخه یا ۶۰۰ مگابایت. قدیمی‌ترین نسخه‌ها پس از ذخیره موفق نسخه جدید حذف می‌شوند.</p></div><span className="text-xs font-bold text-emerald-700">فضای خصوصی</span></div>
+                                    <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-black text-slate-800">پشتیبان‌های ابری Supabase</h3><p className="text-xs text-slate-400 mt-1">نسخه‌های دستی و تاریخی خودکار؛ حداکثر ۳۰ نسخه یا ۶۰۰ مگابایت. قدیمی‌ترین نسخه‌ها پس از ذخیره موفق نسخه جدید حذف می‌شوند.</p></div><span className="text-xs font-bold text-emerald-700">فضای خصوصی</span></div>
                                     {cloudError && <p className="mt-3 text-xs text-rose-600">{cloudError}</p>}
                                     <div className="mt-4 space-y-2">
                                         {cloudBackups.length===0 ? <p className="text-xs text-slate-400">برای مشاهده نسخه‌ها، «دریافت فهرست ابری» را بزنید.</p> : cloudBackups.map(b=><div key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div className="text-xs"><b>{new Date(b.created_at).toLocaleString('fa-IR')}</b><div className="text-slate-400 mt-1">{(Number(b.size_bytes)/1024/1024).toFixed(2)} مگابایت · {b.app_build||'نسخه نامشخص'}</div></div><button onClick={()=>handleCloudRestore(b.id)} disabled={cloudBusy} className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">بازیابی این نسخه</button></div>)}

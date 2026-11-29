@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.28-safe-history';
+const APP_BUILD = '10.29-safe-fixes';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -2730,6 +2730,20 @@ const getSecurityConfig = () => {
 };
 const TRUSTED_UNLOCK_KEY = 'anbaryar_trusted_unlock_v1';
 const TRUSTED_UNLOCK_TTL = 30 * 60 * 1000;
+// کلیدهای مخصوص همین دستگاه (توکن ورود، شناسه‌ی دستگاه، وضعیت همگام‌سازی) نه در بکاپ می‌روند و نه از بکاپ برمی‌گردند.
+const isDeviceOnlyKey = k => k.startsWith('sb-') || k.startsWith('anbary_cloud_sync_') || k.startsWith('anbaryar_cloud_device_id') || [TRUSTED_UNLOCK_KEY, 'anbary_local_updated_at', 'anbaryar_cloud_last_backup', 'anbaryar_live_owner_meta_v1'].includes(k);
+// تا وقتی کاربر فعال است، مهلت قفل خودکار از آخرین فعالیت حساب می‌شود.
+const touchTrustedUnlock = () => {
+  try {
+    const rec = JSON.parse(sessionStorage.getItem(TRUSTED_UNLOCK_KEY) || 'null');
+    const ttl = Number(loadSettings().autoLockMinutes) * 60 * 1000;
+    if (!rec || !(ttl > 0) || Number(rec.until) <= Date.now()) return;
+    sessionStorage.setItem(TRUSTED_UNLOCK_KEY, JSON.stringify({
+      ...rec,
+      until: Date.now() + ttl
+    }));
+  } catch (e) {}
+};
 const rememberTrustedUnlock = async (key, minutes = loadSettings().autoLockMinutes) => {
   try {
     const ttlMinutes = Number(minutes);
@@ -5351,7 +5365,7 @@ const MotherBagRow = ({
 // ===== مستندات برنامه =====
 // نگهداری: هر تغییری که در برنامه داده می‌شود، باید این متن هم به‌روز شود (و شماره‌ی نسخه/تاریخ بالای آن).
 // هدف: هر هوش مصنوعی یا هر فردی که این فایل را می‌بیند، در کمترین زمان بفهمد برنامه چیست و کجا را باید بخواند.
-const APP_DOCS_VERSION = 'v7.20 — ۱۴۰۵/۰۹/۰۵';
+const APP_DOCS_VERSION = 'v7.21 — ۱۴۰۵/۰۹/۰۹';
 const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار یار» (Pro Mahak Sync)
 
 نسخه‌ی مستندات: ${APP_DOCS_VERSION}
@@ -5536,6 +5550,7 @@ const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار ی
 - شماره‌ی نسخه و تاریخ بالای همین بخش را با هر تغییر به‌روز کن.
 - تاریخچه‌ی تغییرات:
   - v7.20 (build 10.24): محدودکردن بازیابی کلید به شناسه‌ی حساب احراز هویت‌شده؛ هنگام تغییر/خروج حساب، کلید فعال حافظه پاک می‌شود تا کلید یک حساب برای حساب دیگر استفاده نشود.
+  - v7.21 (build 10.29): ارسال نشست ورود در حالت popup فقط به مبدأ خود برنامه و هشدار در تأیید نسخه‌ی آفلاین؛ رد فایل بازیابیِ بدون فهرست کالا و نمایش تعداد کالا/فاکتور پیش از جایگزینی؛ بازیابی فایل AccountSwitch؛ حذف توکن ورود و شناسه‌ی دستگاه از بکاپ‌ها و ساخت شناسه‌ی تازه‌ی دستگاه؛ قفل خودکار از آخرین فعالیت؛ اصلاح service worker.
   - v7.19 (build 10.23): جداسازی رمز بازیابی ابری از رمز قفل محلی؛ مهاجرت قالب قدیمی v2 به v3، کلید تصادفی AES-GCM با key envelope، verifier مستقل با مشتق‌سازی دامنه‌ای و cache محافظت‌شده‌ی مختص هر دستگاه.
   - v7.17 (build 10.20): ورود Google پنجره‌ای با callback روی GitHub Pages، انتقال نشست به صفحه‌ی اصلی با nonce، fallback از BroadcastChannel، نمایش وضعیت اتصال/همگام‌سازی و عکس پروفایل Google در نوار بالا.
   - v7.16 (build 10.19): دکمه‌ی «چاپ کارهای باز» در یادداشت‌ها؛ همه‌ی یادداشت‌های انجام‌نشده و غیرآرشیو در یک چاپ (A4/A5، رنگی یا سیاه‌وسفید).
@@ -18313,7 +18328,7 @@ const SecurityCenter = ({
     size: 16
   }), " \u0642\u0641\u0644 \u06A9\u0631\u062F\u0646 \u0647\u0645\u06CC\u0646 \u062D\u0627\u0644\u0627"), /*#__PURE__*/React.createElement("div", {
     className: "text-[10px] text-slate-400 leading-5"
-  }, "\u0628\u0631\u0627\u06CC \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u200C\u06AF\u06CC\u0631\u06CC \u0627\u0632 \u0627\u0637\u0644\u0627\u0639\u0627\u062A\u060C \u0627\u0632 \u0628\u062E\u0634 \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u200C\u06AF\u06CC\u0631\u06CC \u0645\u062D\u0644\u06CC \u0628\u0631\u0646\u0627\u0645\u0647 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u06A9\u0646\u06CC\u062F. \u0646\u0633\u062E\u0647 \u0641\u0639\u0644\u06CC \u06A9\u0627\u0645\u0644\u0627\u064B \u0645\u0633\u062A\u0642\u0644 \u0648 \u0622\u0641\u0644\u0627\u06CC\u0646 \u0627\u0633\u062A."))));
+  }, "\u0628\u0631\u0627\u06CC \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u200C\u06AF\u06CC\u0631\u06CC \u0627\u0632 \u0627\u0637\u0644\u0627\u0639\u0627\u062A\u060C \u0627\u0632 \u0628\u062E\u0634 \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u200C\u06AF\u06CC\u0631\u06CC \u0645\u062D\u0644\u06CC \u0628\u0631\u0646\u0627\u0645\u0647 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u06A9\u0646\u06CC\u062F."))));
 };
 const SecurityGate = () => {
   const [mode, setMode] = React.useState('checking');
@@ -18344,11 +18359,25 @@ const SecurityGate = () => {
   }, []);
   React.useEffect(() => {
     if (mode !== 'app') return;
-    const remaining = trustedUnlockRemaining();
-    if (remaining > 0) {
-      const t = setTimeout(() => window.dispatchEvent(new Event('anbaryar:lock')), remaining + 100);
-      return () => clearTimeout(t);
-    }
+    const check = () => {
+      if (sessionStorage.getItem(TRUSTED_UNLOCK_KEY) && trustedUnlockRemaining() <= 0) window.dispatchEvent(new Event('anbaryar:lock'));
+    };
+    const activity = () => {
+      check();
+      touchTrustedUnlock();
+    };
+    const changed = () => {
+      if (AY_SECURITY.key) rememberTrustedUnlock(AY_SECURITY.key);
+    };
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+    events.forEach(n => window.addEventListener(n, activity, true));
+    window.addEventListener('anbaryar:auto-lock-changed', changed);
+    const t = setInterval(check, 5000);
+    return () => {
+      clearInterval(t);
+      events.forEach(n => window.removeEventListener(n, activity, true));
+      window.removeEventListener('anbaryar:auto-lock-changed', changed);
+    };
   }, [mode, nonce]);
   const setup = async password => {
     const salt = randomB64(16);
@@ -18592,27 +18621,6 @@ const App = () => {
     window.addEventListener('anbaryar:open-security', fn);
     return () => window.removeEventListener('anbaryar:open-security', fn);
   }, []);
-  useEffect(() => {
-    let timer = null;
-    const schedule = () => {
-      if (timer) clearTimeout(timer);
-      if (!getSecurityConfig()) return; // بدون رمز، قفل خودکار معنا ندارد (حالت دمو/بدون رمز)
-      const configured = Number(appSettings.autoLockMinutes || 0);
-      if (!configured) return;
-      const remaining = trustedUnlockRemaining();
-      const delay = remaining > 0 ? remaining : configured * 60000;
-      timer = setTimeout(() => window.dispatchEvent(new Event('anbaryar:lock')), Math.max(1000, delay));
-    };
-    schedule();
-    const fn = () => schedule();
-    window.addEventListener('anbaryar:auto-lock-changed', fn);
-    window.addEventListener('anbaryar:trusted-unlock-refreshed', fn);
-    return () => {
-      if (timer) clearTimeout(timer);
-      window.removeEventListener('anbaryar:auto-lock-changed', fn);
-      window.removeEventListener('anbaryar:trusted-unlock-refreshed', fn);
-    };
-  }, [appSettings.autoLockMinutes]);
   const toast = useToast();
   const confirmAction = useConfirm();
 
@@ -20122,7 +20130,7 @@ const App = () => {
       const local = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k !== TRUSTED_UNLOCK_KEY && !k.startsWith('sb-') && !k.startsWith('anbary_cloud_sync_') && k !== 'anbary_cloud_last_backup' && k !== 'anbary_local_updated_at' && k !== 'anbary_cloud_device_id') local[k] = localStorage.getItem(k);
+        if (k && !isDeviceOnlyKey(k)) local[k] = localStorage.getItem(k);
       }
       let secureEnvelope = null;
       try {
@@ -20182,7 +20190,7 @@ const App = () => {
     const local = {};
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k !== TRUSTED_UNLOCK_KEY) local[k] = localStorage.getItem(k);
+      if (k && !isDeviceOnlyKey(k)) local[k] = localStorage.getItem(k);
     }
     let secureEnvelope = null;
     try {
@@ -20257,17 +20265,18 @@ const App = () => {
     }
   };
   const getCloudDeviceId = () => {
-    let id = localStorage.getItem('anbaryar_cloud_device_id');
+    let id = localStorage.getItem('anbaryar_cloud_device_id_v2');
     if (!id) {
       id = window.crypto?.randomUUID ? crypto.randomUUID() : 'ay-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-      localStorage.setItem('anbaryar_cloud_device_id', id);
+      localStorage.setItem('anbaryar_cloud_device_id_v2', id);
     }
     return id;
   };
   const applyCloudSyncRecord = async (record, ownerId) => {
     const raw = record?.snapshot || {};
     const source = raw?.format === 'ANBARYAR_FULL_BACKUP' ? raw.data || {} : raw?.data && (raw.data.items || raw.data.invoices) ? raw.data : raw;
-    const restored = normalizeData(JSON.parse(JSON.stringify(source || {})));
+    if (!Array.isArray(source?.items)) throw new Error('ساختار نسخه‌ی ابری معتبر نیست.');
+    const restored = normalizeData(JSON.parse(JSON.stringify(source)));
     if (!Array.isArray(restored.items) || !Array.isArray(restored.invoices)) throw new Error('ساختار نسخه‌ی ابری معتبر نیست.');
     ayDataGenRef.current++;
     setItems(restored.items);
@@ -20287,8 +20296,7 @@ const App = () => {
     }
     if (raw?.localStorage && typeof raw.localStorage === 'object') {
       Object.entries(raw.localStorage).forEach(([key, value]) => {
-        if (key === TRUSTED_UNLOCK_KEY || key === SECURITY_KEY || key === STORAGE_KEY) return;
-        if (key.startsWith('anbary_cloud_sync_') || key === 'anbary_cloud_last_backup' || key === 'anbary_local_updated_at' || key === 'anbary_cloud_device_id' || key.startsWith('sb-')) return;
+        if (key === SECURITY_KEY || key === STORAGE_KEY || isDeviceOnlyKey(key)) return;
         try {
           localStorage.setItem(key, value);
         } catch (e) {}
@@ -20652,20 +20660,42 @@ const App = () => {
       setCloudBusy(false);
     }
   };
+
+  // فایل «AccountSwitch» (نسخه‌ی نجات پیش از جایگزینی با ابر) ساختار خودش را دارد؛ به قالب بکاپ کامل تبدیل می‌شود.
+  const fromDeviceSafetyCopy = raw => {
+    if (!(raw?.v === 1 && raw.localStorage && raw.invDb)) return raw;
+    if (raw.secure) throw new Error('این نسخه‌ی نجات رمزنگاری‌شده است و از این دکمه قابل بازیابی نیست.');
+    const parse = t => {
+      try {
+        return JSON.parse(t);
+      } catch (_) {
+        return null;
+      }
+    };
+    const data = [raw.fallback, parse(raw.localStorage[STORAGE_KEY])].filter(d => Array.isArray(d?.items)).sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0))[0];
+    return {
+      format: 'ANBARYAR_FULL_BACKUP',
+      data,
+      settings: parse(raw.localStorage[SETTINGS_KEY]),
+      localStorage: raw.localStorage,
+      embedded: {
+        invDb: raw.invDb
+      }
+    };
+  };
   const handleSystemRestore = e => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = async evt => {
       try {
-        const raw = JSON.parse(evt.target?.result || 'null');
+        const raw = fromDeviceSafetyCopy(JSON.parse(evt.target?.result || 'null'));
         // پشتیبانی از چند نسل فرمت بکاپ: بکاپ کامل جدید، payload مستقیم،
         // و فایل‌هایی که داده‌ها را داخل data قرار داده‌اند.
         const source = raw?.format === 'ANBARYAR_FULL_BACKUP' ? raw.data || {} : raw?.data && (raw.data.items || raw.data.invoices) ? raw.data : raw;
-        const restored = normalizeData(JSON.parse(JSON.stringify(source || {})));
-        const hasCoreData = Array.isArray(restored.items) && Array.isArray(restored.invoices);
-        if (!hasCoreData) throw new Error('ساختار بکاپ شناخته نشد یا فایل داده‌های اصلی را ندارد.');
-        const ok = await confirmAction('بازگردانی پشتیبان انجام شود؟ اطلاعات فعلی جایگزین می‌شود. قبل از جایگزینی یک پشتیبان خودکار ساخته می‌شود.');
+        if (!Array.isArray(source?.items)) throw new Error('ساختار بکاپ شناخته نشد یا فایل داده‌های اصلی را ندارد.');
+        const restored = normalizeData(JSON.parse(JSON.stringify(source)));
+        const ok = await confirmAction(`فایل شامل ${restored.items.length} کالا و ${restored.invoices.length} فاکتور است (الان: ${items.length} کالا و ${invoices.length} فاکتور). ` + 'بازگردانی پشتیبان انجام شود؟ اطلاعات فعلی جایگزین می‌شود. قبل از جایگزینی یک پشتیبان خودکار ساخته می‌شود.');
         if (!ok) return;
 
         // ابتدا یک نسخه از وضعیت فعلی نگه می‌داریم؛ خرابی بکاپ خارجی نباید
@@ -20717,7 +20747,7 @@ const App = () => {
         // ابزارهای داخلیِ بکاپ کامل همچنان برگردانده شوند، ولی کلید امنیتی/ورود موقت دست‌نخورده بماند.
         if (raw?.localStorage && typeof raw.localStorage === 'object') {
           Object.entries(raw.localStorage).forEach(([k, v]) => {
-            if (k === TRUSTED_UNLOCK_KEY || k === SECURITY_KEY || k === STORAGE_KEY || k.startsWith('sb-') || k.startsWith('anbary_cloud_sync_') || k === 'anbary_cloud_last_backup' || k === 'anbary_local_updated_at' || k === 'anbary_cloud_device_id') return;
+            if (k === SECURITY_KEY || k === STORAGE_KEY || isDeviceOnlyKey(k)) return;
             try {
               localStorage.setItem(k, v);
             } catch (e) {}
@@ -21297,7 +21327,7 @@ const App = () => {
     className: "text-lg font-black text-slate-800"
   }, "\u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u200C\u0647\u0627\u06CC \u0627\u0628\u0631\u06CC Supabase"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-400 mt-1"
-  }, "\u0646\u0633\u062E\u0647 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0631\u0648\u0632\u0627\u0646\u0647\u061B \u062D\u062F\u0627\u06A9\u062B\u0631 \u06F3\u06F0 \u0646\u0633\u062E\u0647 \u06CC\u0627 \u06F6\u06F0\u06F0 \u0645\u06AF\u0627\u0628\u0627\u06CC\u062A. \u0642\u062F\u06CC\u0645\u06CC\u200C\u062A\u0631\u06CC\u0646 \u0646\u0633\u062E\u0647\u200C\u0647\u0627 \u067E\u0633 \u0627\u0632 \u0630\u062E\u06CC\u0631\u0647 \u0645\u0648\u0641\u0642 \u0646\u0633\u062E\u0647 \u062C\u062F\u06CC\u062F \u062D\u0630\u0641 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F.")), /*#__PURE__*/React.createElement("span", {
+  }, "\u0646\u0633\u062E\u0647\u200C\u0647\u0627\u06CC \u062F\u0633\u062A\u06CC \u0648 \u062A\u0627\u0631\u06CC\u062E\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631\u061B \u062D\u062F\u0627\u06A9\u062B\u0631 \u06F3\u06F0 \u0646\u0633\u062E\u0647 \u06CC\u0627 \u06F6\u06F0\u06F0 \u0645\u06AF\u0627\u0628\u0627\u06CC\u062A. \u0642\u062F\u06CC\u0645\u06CC\u200C\u062A\u0631\u06CC\u0646 \u0646\u0633\u062E\u0647\u200C\u0647\u0627 \u067E\u0633 \u0627\u0632 \u0630\u062E\u06CC\u0631\u0647 \u0645\u0648\u0641\u0642 \u0646\u0633\u062E\u0647 \u062C\u062F\u06CC\u062F \u062D\u0630\u0641 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F.")), /*#__PURE__*/React.createElement("span", {
     className: "text-xs font-bold text-emerald-700"
   }, "\u0641\u0636\u0627\u06CC \u062E\u0635\u0648\u0635\u06CC")), cloudError && /*#__PURE__*/React.createElement("p", {
     className: "mt-3 text-xs text-rose-600"
@@ -22202,8 +22232,10 @@ const AY_CLOUD = (() => {
         nonce
       };
       if (canPost) {
+        // فقط فایل آفلاین (مبدأ null) به '*' نیاز دارد و آن هم با تأیید دستی کاربر؛ حالت popup فقط به مبدأ خود برنامه.
+        const offline = new URLSearchParams(window.location.search).get('ay_auth_mode') !== 'popup';
         try {
-          window.opener.postMessage(payload, '*');
+          window.opener.postMessage(payload, offline ? '*' : AY_CLOUD_SITE_ORIGIN);
         } catch (_) {}
       }
       // Same-origin channel fallback for the hosted app if COOP isolates popup handles.
@@ -22260,7 +22292,7 @@ const AY_CLOUD = (() => {
       forward();
       return;
     }
-    panel.innerHTML = '<div style="max-width:440px;background:#fff;color:#0f172a;border-radius:20px;padding:24px;text-align:center;box-shadow:0 20px 60px #0006"><div style="font-size:20px;font-weight:800;margin-bottom:12px">اتصال نسخه آفلاین انباریار</div><p style="font-size:14px;line-height:2;margin:0 0 18px">ورود گوگل انجام شده است. با انتخاب دکمه زیر، نشست این حساب به فایل آفلاینی که ورود را آغاز کرده منتقل می‌شود.</p><button id="ay-auth-bridge-approve" style="border:0;border-radius:12px;background:#4f46e5;color:white;font-weight:800;padding:12px 20px;cursor:pointer">تأیید و بازگشت به فایل آفلاین</button><p id="ay-auth-bridge-status" style="font-size:12px;color:#64748b;margin:12px 0 0"></p></div>';
+    panel.innerHTML = '<div style="max-width:440px;background:#fff;color:#0f172a;border-radius:20px;padding:24px;text-align:center;box-shadow:0 20px 60px #0006"><div style="font-size:20px;font-weight:800;margin-bottom:12px">اتصال نسخه آفلاین انباریار</div><p style="font-size:14px;line-height:2;margin:0 0 18px">ورود گوگل انجام شده است. با انتخاب دکمه زیر، نشست این حساب به فایل آفلاینی که ورود را آغاز کرده منتقل می‌شود.<br><b style="color:#b91c1c">فقط اگر همین الان خودت از فایل آفلاین انبار یار دکمه‌ی ورود را زده‌ای تأیید کن؛ در غیر این صورت این پنجره را ببند.</b></p><button id="ay-auth-bridge-approve" style="border:0;border-radius:12px;background:#4f46e5;color:white;font-weight:800;padding:12px 20px;cursor:pointer">تأیید و بازگشت به فایل آفلاین</button><p id="ay-auth-bridge-status" style="font-size:12px;color:#64748b;margin:12px 0 0"></p></div>';
     document.body.appendChild(panel);
     panel.querySelector('#ay-auth-bridge-approve').addEventListener('click', async () => {
       const button = panel.querySelector('#ay-auth-bridge-approve');
@@ -22283,7 +22315,7 @@ const AY_CLOUD = (() => {
 const AY_LIVE = (() => {
   const isBridge = new URLSearchParams(window.location.search).has('ay_auth_bridge');
   const LIVE_BUILD = '10.28-safe-history';
-  const DEVICE_KEY = 'anbaryar_cloud_device_id';
+  const DEVICE_KEY = 'anbaryar_cloud_device_id_v2';
   const OWNER_KEY = 'anbary_cloud_sync_owner';
   const REV_KEY = 'anbary_cloud_sync_revision';
   const META_KEY = 'anbaryar_live_owner_meta_v1'; // {owners:{id:{anon,email,seen}}, lastReal:id}

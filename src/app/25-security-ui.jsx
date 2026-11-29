@@ -116,7 +116,7 @@
                             </form>
                         )}
                         {hasSecurity && <button onClick={()=>{ clearTrustedUnlock(); window.dispatchEvent(new Event('anbaryar:lock')); }} className="w-full bg-slate-900 text-white rounded-xl py-3 font-bold flex items-center justify-center gap-2"><Lock size={16}/> قفل کردن همین حالا</button>}
-                        <div className="text-[10px] text-slate-400 leading-5">برای پشتیبان‌گیری از اطلاعات، از بخش پشتیبان‌گیری محلی برنامه استفاده کنید. نسخه فعلی کاملاً مستقل و آفلاین است.</div>
+                        <div className="text-[10px] text-slate-400 leading-5">برای پشتیبان‌گیری از اطلاعات، از بخش پشتیبان‌گیری محلی برنامه استفاده کنید.</div>
                     </div>
                 </div>
             </div>;
@@ -138,8 +138,14 @@
             },[]);
             React.useEffect(()=>{
                 if(mode!=='app') return;
-                const remaining=trustedUnlockRemaining();
-                if(remaining>0){ const t=setTimeout(()=>window.dispatchEvent(new Event('anbaryar:lock')),remaining+100); return()=>clearTimeout(t); }
+                const check=()=>{ if(sessionStorage.getItem(TRUSTED_UNLOCK_KEY) && trustedUnlockRemaining()<=0) window.dispatchEvent(new Event('anbaryar:lock')); };
+                const activity=()=>{ check(); touchTrustedUnlock(); };
+                const changed=()=>{ if(AY_SECURITY.key) rememberTrustedUnlock(AY_SECURITY.key); };
+                const events=['pointerdown','keydown','wheel','touchstart'];
+                events.forEach(n=>window.addEventListener(n,activity,true));
+                window.addEventListener('anbaryar:auto-lock-changed',changed);
+                const t=setInterval(check,5000);
+                return()=>{ clearInterval(t); events.forEach(n=>window.removeEventListener(n,activity,true)); window.removeEventListener('anbaryar:auto-lock-changed',changed); };
             },[mode,nonce]);
             const setup=async password=>{
                 const salt=randomB64(16); const hash=await passwordVerifier(password,salt);

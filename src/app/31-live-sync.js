@@ -5,7 +5,7 @@
 const AY_LIVE = (() => {
     const isBridge = new URLSearchParams(window.location.search).has('ay_auth_bridge');
     const LIVE_BUILD = '10.28-safe-history';
-    const DEVICE_KEY = 'anbaryar_cloud_device_id';
+    const DEVICE_KEY = 'anbaryar_cloud_device_id_v2';
     const OWNER_KEY = 'anbary_cloud_sync_owner';
     const REV_KEY = 'anbary_cloud_sync_revision';
     const META_KEY = 'anbaryar_live_owner_meta_v1';     // {owners:{id:{anon,email,seen}}, lastReal:id}

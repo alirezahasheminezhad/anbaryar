@@ -552,7 +552,9 @@ const AY_CLOUD = (() => {
                 nonce
             };
             if (canPost) {
-                try { window.opener.postMessage(payload, '*'); } catch (_) {}
+                // فقط فایل آفلاین (مبدأ null) به '*' نیاز دارد و آن هم با تأیید دستی کاربر؛ حالت popup فقط به مبدأ خود برنامه.
+                const offline = new URLSearchParams(window.location.search).get('ay_auth_mode') !== 'popup';
+                try { window.opener.postMessage(payload, offline ? '*' : AY_CLOUD_SITE_ORIGIN); } catch (_) {}
             }
             // Same-origin channel fallback for the hosted app if COOP isolates popup handles.
             if (canBroadcast) {
@@ -604,7 +606,7 @@ const AY_CLOUD = (() => {
             forward();
             return;
         }
-        panel.innerHTML = '<div style="max-width:440px;background:#fff;color:#0f172a;border-radius:20px;padding:24px;text-align:center;box-shadow:0 20px 60px #0006"><div style="font-size:20px;font-weight:800;margin-bottom:12px">اتصال نسخه آفلاین انباریار</div><p style="font-size:14px;line-height:2;margin:0 0 18px">ورود گوگل انجام شده است. با انتخاب دکمه زیر، نشست این حساب به فایل آفلاینی که ورود را آغاز کرده منتقل می‌شود.</p><button id="ay-auth-bridge-approve" style="border:0;border-radius:12px;background:#4f46e5;color:white;font-weight:800;padding:12px 20px;cursor:pointer">تأیید و بازگشت به فایل آفلاین</button><p id="ay-auth-bridge-status" style="font-size:12px;color:#64748b;margin:12px 0 0"></p></div>';
+        panel.innerHTML = '<div style="max-width:440px;background:#fff;color:#0f172a;border-radius:20px;padding:24px;text-align:center;box-shadow:0 20px 60px #0006"><div style="font-size:20px;font-weight:800;margin-bottom:12px">اتصال نسخه آفلاین انباریار</div><p style="font-size:14px;line-height:2;margin:0 0 18px">ورود گوگل انجام شده است. با انتخاب دکمه زیر، نشست این حساب به فایل آفلاینی که ورود را آغاز کرده منتقل می‌شود.<br><b style="color:#b91c1c">فقط اگر همین الان خودت از فایل آفلاین انبار یار دکمه‌ی ورود را زده‌ای تأیید کن؛ در غیر این صورت این پنجره را ببند.</b></p><button id="ay-auth-bridge-approve" style="border:0;border-radius:12px;background:#4f46e5;color:white;font-weight:800;padding:12px 20px;cursor:pointer">تأیید و بازگشت به فایل آفلاین</button><p id="ay-auth-bridge-status" style="font-size:12px;color:#64748b;margin:12px 0 0"></p></div>';
         document.body.appendChild(panel);
         panel.querySelector('#ay-auth-bridge-approve').addEventListener('click', async () => {
             const button = panel.querySelector('#ay-auth-bridge-approve');
