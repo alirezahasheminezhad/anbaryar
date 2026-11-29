@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.27-simple-cloud-model';
+const APP_BUILD = '10.28-safe-history';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -20225,6 +20225,10 @@ const App = () => {
     setCloudBusy(true);
     setCloudError('');
     try {
+      if (!(items.length || invoices.length || notes.length || transactions.length || purchases.length || processingOrders.length || consignments.length)) {
+        if (!automatic) toast.show('اطلاعاتی برای پشتیبان‌گیری وجود ندارد؛ پشتیبان خالی ساخته نمی‌شود.');
+        return;
+      }
       const snapshot = await makeCloudBackupSnapshot();
       const result = await AY_CLOUD.upload(snapshot);
       localStorage.setItem('anbaryar_cloud_last_backup', new Date().toISOString());
@@ -20593,6 +20597,22 @@ const App = () => {
       await handleCloudSync('google-link');
     } catch (err) {
       setCloudError(err?.message || 'اتصال گوگل انجام نشد');
+    } finally {
+      setCloudBusy(false);
+    }
+  };
+  const handleCloudSignOut = async () => {
+    const ok = await confirmAction('از حساب خارج می‌شوی؟ اطلاعات همین دستگاه پاک نمی‌شود، اما تا ورود دوباره، همگام‌سازی ابری متوقف است.');
+    if (!ok) return;
+    try {
+      setCloudBusy(true);
+      setCloudError('');
+      await AY_CLOUD.signOut();
+      setCloudAccount(null);
+      setCloudSyncStatus('idle');
+      toast.show('از حساب خارج شدی.');
+    } catch (err) {
+      setCloudError(err?.message || 'خروج از حساب انجام نشد');
     } finally {
       setCloudBusy(false);
     }
@@ -21200,19 +21220,21 @@ const App = () => {
     className: "text-lg font-black text-slate-800"
   }, "\u062D\u0633\u0627\u0628 \u0627\u0628\u0631\u06CC \u0627\u0646\u0628\u0627\u0631\u06CC\u0627\u0631"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-400 mt-1 truncate"
-  }, cloudAccount?.user?.email || (cloudAccount?.user?.is_anonymous ? "حساب موقت این دستگاه" : "برای بررسی وضعیت، فهرست را تازه‌سازی کنید")))), /*#__PURE__*/React.createElement("span", {
-    className: `text-xs font-bold px-3 py-1.5 rounded-full ${(cloudAccount?.identities || []).some(identity => identity.provider === 'google') ? 'text-emerald-700 bg-emerald-50' : 'text-amber-700 bg-amber-50'}`
-  }, (cloudAccount?.identities || []).some(identity => identity.provider === 'google') ? 'Google متصل' : 'Google متصل نیست')), /*#__PURE__*/React.createElement("p", {
+  }, cloudAccount?.user?.email || (cloudAccount?.user ? "ورود انجام شده" : "وارد نشده‌ای")))), /*#__PURE__*/React.createElement("span", {
+    className: `text-xs font-bold px-3 py-1.5 rounded-full ${cloudAccount?.user ? 'text-emerald-700 bg-emerald-50' : 'text-amber-700 bg-amber-50'}`
+  }, cloudAccount?.user ? 'وارد شده' : 'وارد نشده')), /*#__PURE__*/React.createElement("p", {
     className: "mt-3 text-xs text-slate-500"
-  }, "\u0628\u0631\u0627\u06CC \u0627\u0634\u062A\u0631\u0627\u06A9 \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0628\u06CC\u0646 \u062F\u0633\u062A\u06AF\u0627\u0647\u200C\u0647\u0627\u060C \u0628\u0627 \u0647\u0645\u0627\u0646 \u062D\u0633\u0627\u0628 Google \u062F\u0631 \u0647\u0645\u0647\u200C\u06CC \u062F\u0633\u062A\u06AF\u0627\u0647\u200C\u0647\u0627 \u0648\u0627\u0631\u062F \u0634\u0648\u06CC\u062F. \u06AF\u0632\u06CC\u0646\u0647\u200C\u06CC \xAB\u0627\u062A\u0635\u0627\u0644 \u06AF\u0648\u06AF\u0644 \u0628\u0647 \u0647\u0645\u06CC\u0646 \u062F\u0633\u062A\u06AF\u0627\u0647\xBB \u062D\u0633\u0627\u0628 \u0645\u0648\u0642\u062A \u0631\u0627 \u0628\u0647 Google \u067E\u06CC\u0648\u0646\u062F \u0645\u06CC\u200C\u062F\u0647\u062F \u0648 \u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u0641\u0639\u0627\u0644\u200C\u0628\u0648\u062F\u0646 Allow manual linking \u062F\u0631 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A Auth \u067E\u0631\u0648\u0698\u0647\u200C\u06CC Supabase \u0627\u0633\u062A. \u0648\u0631\u0648\u062F Google \u062F\u0631 \u0646\u0633\u062E\u0647\u200C\u06CC \u0622\u0646\u0644\u0627\u06CC\u0646 \u0648 \u0641\u0627\u06CC\u0644 \u0622\u0641\u0644\u0627\u06CC\u0646 \u0627\u0632 \u067E\u0646\u062C\u0631\u0647\u200C\u06CC \u062C\u062F\u0627 \u0627\u0646\u062C\u0627\u0645 \u0645\u06CC\u200C\u0634\u0648\u062F\u061B \u062F\u0631 \u0641\u0627\u06CC\u0644 \u0622\u0641\u0644\u0627\u06CC\u0646\u060C \u062A\u0623\u06CC\u06CC\u062F \u0646\u0647\u0627\u06CC\u06CC \u0627\u0646\u062A\u0642\u0627\u0644 \u0646\u0634\u0633\u062A \u0644\u0627\u0632\u0645 \u0627\u0633\u062A."), /*#__PURE__*/React.createElement("div", {
+  }, "\u0647\u0631 \u0627\u06CC\u0645\u06CC\u0644\u06CC \u06A9\u0647 \u0628\u0627 \u0622\u0646 \u0648\u0627\u0631\u062F \u0634\u0648\u06CC\u060C \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0647\u0645\u0627\u0646 \u0627\u06CC\u0645\u06CC\u0644 \u062F\u0631 \u0647\u0645\u0647\u200C\u06CC \u062F\u0633\u062A\u06AF\u0627\u0647\u200C\u0647\u0627 \u0645\u06CC\u200C\u0622\u06CC\u062F \u0648 \u0622\u062E\u0631\u06CC\u0646 \u0630\u062E\u06CC\u0631\u0647 \u0647\u0645\u06CC\u0634\u0647 \u062F\u0631 \u0641\u0636\u0627\u06CC \u0627\u0628\u0631\u06CC \u0645\u06CC\u200C\u0645\u0627\u0646\u062F. \u0628\u062F\u0648\u0646 \u0648\u0631\u0648\u062F\u060C \u0628\u0631\u0646\u0627\u0645\u0647 \u0641\u0642\u0637 \u0631\u0648\u06CC \u0647\u0645\u06CC\u0646 \u062F\u0633\u062A\u06AF\u0627\u0647 \u06A9\u0627\u0631 \u0645\u06CC\u200C\u06A9\u0646\u062F."), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap gap-2 mt-4"
   }, /*#__PURE__*/React.createElement("button", {
-    onClick: handleCloudLinkGoogle,
-    className: "rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white"
-  }, "\u0627\u062A\u0635\u0627\u0644 \u06AF\u0648\u06AF\u0644 \u0628\u0647 \u0647\u0645\u06CC\u0646 \u062F\u0633\u062A\u06AF\u0627\u0647"), /*#__PURE__*/React.createElement("button", {
     onClick: handleCloudGoogleLogin,
-    className: "rounded-full border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700"
-  }, "\u0648\u0631\u0648\u062F \u0628\u0627 \u062D\u0633\u0627\u0628 Google")), /*#__PURE__*/React.createElement("div", {
+    disabled: cloudBusy,
+    className: "rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50"
+  }, "\u0648\u0631\u0648\u062F \u0628\u0627 Google"), cloudAccount?.user && /*#__PURE__*/React.createElement("button", {
+    onClick: handleCloudSignOut,
+    disabled: cloudBusy,
+    className: "rounded-full border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold text-rose-700 disabled:opacity-50"
+  }, "\u062E\u0631\u0648\u062C \u0627\u0632 \u062D\u0633\u0627\u0628")), /*#__PURE__*/React.createElement("div", {
     className: "mt-5 border-t border-slate-100 pt-4"
   }, /*#__PURE__*/React.createElement("label", {
     className: "block text-xs font-bold text-slate-700 mb-2"
@@ -21251,7 +21273,7 @@ const App = () => {
     className: "mt-2 text-[11px] text-slate-400"
   }, "\u062A\u063A\u06CC\u06CC\u0631\u0627\u062A \u0647\u0631 \u062F\u0633\u062A\u06AF\u0627\u0647 \u067E\u0633 \u0627\u0632 \u0630\u062E\u06CC\u0631\u0647\u200C\u06CC \u0645\u062D\u0644\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0631\u0633\u0627\u0644 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F \u0648 \u062F\u0633\u062A\u06AF\u0627\u0647\u200C\u0647\u0627\u06CC \u062F\u06CC\u06AF\u0631 \u062F\u0631 \u0646\u0648\u0628\u062A \u0628\u0631\u0631\u0633\u06CC \u0628\u0639\u062F\u06CC (\u062D\u062F\u0627\u06A9\u062B\u0631 \u062D\u062F\u0648\u062F \u06F1\u06F5 \u062B\u0627\u0646\u06CC\u0647) \u0622\u0646 \u0631\u0627 \u062F\u0631\u06CC\u0627\u0641\u062A \u0645\u06CC\u200C\u06A9\u0646\u0646\u062F. \u0647\u0646\u06AF\u0627\u0645 \u0642\u0637\u0639 \u0627\u06CC\u0646\u062A\u0631\u0646\u062A\u060C \u06A9\u0627\u0631 \u0627\u062F\u0627\u0645\u0647 \u062F\u0627\u0631\u062F \u0648 \u067E\u0633 \u0627\u0632 \u0627\u062A\u0635\u0627\u0644 \u0635\u0641 \u062A\u063A\u06CC\u06CC\u0631\u0627\u062A \u0627\u0631\u0633\u0627\u0644 \u0645\u06CC\u200C\u0634\u0648\u062F."), /*#__PURE__*/React.createElement("p", {
     className: "mt-2 text-[11px] text-slate-400"
-  }, "\u0627\u06AF\u0631 \u0631\u0645\u0632 \u0627\u0645\u0646\u06CC\u062A\u06CC \u0645\u062D\u0644\u06CC \u0641\u0639\u0627\u0644 \u0628\u0627\u0634\u062F\u060C \u062F\u0627\u062F\u0647\u200C\u06CC \u0627\u0628\u0631\u06CC \u0631\u0645\u0632\u0646\u06AF\u0627\u0631\u06CC \u0645\u06CC\u200C\u0634\u0648\u062F\u061B \u0627\u0648\u0644\u06CC\u0646 \u0627\u062A\u0635\u0627\u0644 \u062F\u0633\u062A\u06AF\u0627\u0647 \u062C\u062F\u06CC\u062F \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u06CC\u06A9\u200C\u0628\u0627\u0631 \u0631\u0645\u0632 \u062F\u0633\u062A\u06AF\u0627\u0647\u06CC \u0631\u0627 \u0628\u062E\u0648\u0627\u0647\u062F \u06A9\u0647 \u0631\u0645\u0632\u0646\u06AF\u0627\u0631\u06CC \u0627\u0628\u0631\u06CC \u0631\u0627 \u0634\u0631\u0648\u0639 \u06A9\u0631\u062F\u0647 \u0627\u0633\u062A."), cloudSyncConflict && /*#__PURE__*/React.createElement("div", {
+  }, "\u0646\u0633\u062E\u0647\u200C\u06CC \u0627\u0628\u0631\u06CC \u0631\u0645\u0632 \u062C\u062F\u0627\u06AF\u0627\u0646\u0647 \u0646\u062F\u0627\u0631\u062F \u0648 \u0641\u0642\u0637 \u0628\u0627 \u0648\u0631\u0648\u062F \u0647\u0645\u0627\u0646 \u0627\u06CC\u0645\u06CC\u0644 \u0642\u0627\u0628\u0644 \u062F\u0633\u062A\u0631\u0633\u06CC \u0627\u0633\u062A. \u0639\u0644\u0627\u0648\u0647 \u0628\u0631 \u0622\u062E\u0631\u06CC\u0646 \u0630\u062E\u06CC\u0631\u0647\u060C \u0686\u0646\u062F \u0646\u0633\u062E\u0647\u200C\u06CC \u062A\u0627\u0631\u06CC\u062E\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0647\u0645 \u0646\u06AF\u0647\u200C\u062F\u0627\u0631\u06CC \u0645\u06CC\u200C\u0634\u0648\u062F (\u062F\u0631 \u0628\u062E\u0634 \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u200C\u06AF\u06CC\u0631\u06CC \u0642\u0627\u0628\u0644 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0627\u0633\u062A)."), cloudSyncConflict && /*#__PURE__*/React.createElement("div", {
     className: "mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3"
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-xs font-bold text-amber-900"
@@ -22000,10 +22022,14 @@ const AY_CLOUD = (() => {
       const redirect = new URL(AY_CLOUD_SITE_URL);
       redirect.searchParams.set('ay_auth_bridge', nonce);
       redirect.searchParams.set('ay_auth_mode', isLocalFile ? 'offline' : 'popup');
+      // select_account: مرورگر حساب قبلی را خودکار انتخاب نکند؛ هر بار خودِ کاربر ایمیل را انتخاب می‌کند.
       const options = {
         redirectTo: redirect.toString(),
         skipBrowserRedirect: true,
-        scopes: 'openid email profile'
+        scopes: 'openid email profile',
+        queryParams: {
+          prompt: 'select_account'
+        }
       };
       // مدل ساده: هر ایمیلی وارد شود، دیتای همان ایمیل بارگذاری می‌شود (بدون حساب موقت و بدون «اتصال» جداگانه).
       const result = await sb.auth.signInWithOAuth({
@@ -22069,6 +22095,16 @@ const AY_CLOUD = (() => {
         callback(event, authSession);
       });
       return data.subscription;
+    },
+    signOut: async () => {
+      const sb = await client();
+      const {
+        error
+      } = await sb.auth.signOut({
+        scope: 'local'
+      });
+      if (error) throw error;
+      clearAyCloudCryptoMemory();
     },
     linkGoogle: async () => await oauth('google', false),
     signInGoogle: async () => await oauth('google', false),
@@ -22246,7 +22282,7 @@ const AY_CLOUD = (() => {
 })();
 const AY_LIVE = (() => {
   const isBridge = new URLSearchParams(window.location.search).has('ay_auth_bridge');
-  const LIVE_BUILD = '10.27-simple-cloud-model';
+  const LIVE_BUILD = '10.28-safe-history';
   const DEVICE_KEY = 'anbaryar_cloud_device_id';
   const OWNER_KEY = 'anbary_cloud_sync_owner';
   const REV_KEY = 'anbary_cloud_sync_revision';
