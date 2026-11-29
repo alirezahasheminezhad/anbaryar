@@ -421,7 +421,8 @@ const AY_CLOUD = (() => {
             const redirect = new URL(AY_CLOUD_SITE_URL);
             redirect.searchParams.set('ay_auth_bridge', nonce);
             redirect.searchParams.set('ay_auth_mode', isLocalFile ? 'offline' : 'popup');
-            const options = { redirectTo: redirect.toString(), skipBrowserRedirect: true, scopes: 'openid email profile' };
+            // select_account: مرورگر حساب قبلی را خودکار انتخاب نکند؛ هر بار خودِ کاربر ایمیل را انتخاب می‌کند.
+            const options = { redirectTo: redirect.toString(), skipBrowserRedirect: true, scopes: 'openid email profile', queryParams: { prompt: 'select_account' } };
             // مدل ساده: هر ایمیلی وارد شود، دیتای همان ایمیل بارگذاری می‌شود (بدون حساب موقت و بدون «اتصال» جداگانه).
             const result = await sb.auth.signInWithOAuth({ provider, options });
             if (result.error) throw result.error;
@@ -463,6 +464,12 @@ const AY_CLOUD = (() => {
                 callback(event, authSession);
             });
             return data.subscription;
+        },
+        signOut: async () => {
+            const sb = await client();
+            const { error } = await sb.auth.signOut({ scope: 'local' });
+            if (error) throw error;
+            clearAyCloudCryptoMemory();
         },
         linkGoogle: async () => await oauth('google', false),
         signInGoogle: async () => await oauth('google', false),

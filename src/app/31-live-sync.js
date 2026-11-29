@@ -4,7 +4,7 @@
 //## ترتیب در build.py: بعد از 30-cloud-backup.js و قبل از 29-boot.jsx (که منتظر AY_LIVE.ready می‌ماند).
 const AY_LIVE = (() => {
     const isBridge = new URLSearchParams(window.location.search).has('ay_auth_bridge');
-    const LIVE_BUILD = '10.27-simple-cloud-model';
+    const LIVE_BUILD = '10.28-safe-history';
     const DEVICE_KEY = 'anbaryar_cloud_device_id';
     const OWNER_KEY = 'anbary_cloud_sync_owner';
     const REV_KEY = 'anbary_cloud_sync_revision';

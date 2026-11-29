@@ -251,12 +251,43 @@ Deno.serve(async (req: Request) => {
           .select("sync_revision").eq("owner_id", ownerId).eq("is_sync_state", true).maybeSingle();
         return syncConflict(Number(latest?.sync_revision || 0));
       }
-      // متادیتا اکنون به فایل جدید اشاره می‌کند؛ فایل قبلی فقط پس از موفقیت حذف می‌شود.
-      const { error: deleteOldError } = await admin.storage.from(BUCKET).remove([current.object_path]);
+      // نسخه‌ی قبلی بلافاصله دور ریخته نمی‌شود: هر ≥۶ ساعت یک نسخه‌ی تاریخی ("auto-history") نگه داشته می‌شود، و اگر نسخه‌ی
+      // جدید ناگهان خیلی کوچک‌تر شد (مثلاً خالی)، نسخه‌ی قبلی حتماً نگه داشته می‌شود. فقط ۱۴ نسخه‌ی تاریخی آخر می‌مانند.
+      const oldSize = Number(current.size_bytes || 0);
+      const shrank = oldSize > 50 * 1024 && bytes.byteLength < oldSize * 0.4;
+      const { data: lastAuto } = await admin.from("anbaryar_backup_files").select("created_at")
+        .eq("owner_id", ownerId).eq("is_sync_state", false).eq("app_build", "auto-history")
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      const dueByTime = !lastAuto || Date.now() - Date.parse(lastAuto.created_at) > 6 * 3600 * 1000;
+      let keptAsHistory = false;
+      if (shrank || dueByTime) {
+        const { error: histError } = await admin.from("anbaryar_backup_files").insert({
+          owner_id: ownerId, object_path: current.object_path, size_bytes: current.size_bytes,
+          app_build: "auto-history", schema_version: null, is_sync_state: false, created_at: current.created_at,
+        });
+        keptAsHistory = !histError;
+      }
+      let retentionWarning = false;
+      if (keptAsHistory) {
+        const { data: autoRows } = await admin.from("anbaryar_backup_files").select("id, object_path")
+          .eq("owner_id", ownerId).eq("is_sync_state", false).eq("app_build", "auto-history")
+          .order("created_at", { ascending: false });
+        const surplus = (autoRows || []).slice(14);
+        if (surplus.length) {
+          const { error: removeError } = await admin.storage.from(BUCKET).remove(surplus.map((x) => x.object_path));
+          if (!removeError) await admin.from("anbaryar_backup_files").delete()
+            .eq("owner_id", ownerId).in("id", surplus.map((x) => x.id));
+          else retentionWarning = true;
+        }
+      } else {
+        const { error: deleteOldError } = await admin.storage.from(BUCKET).remove([current.object_path]);
+        retentionWarning = !!deleteOldError;
+      }
       return json({
         revision: nextRevision,
         updatedAt: now,
-        retentionWarning: !!deleteOldError,
+        retentionWarning,
+        keptHistory: keptAsHistory,
       });
     }
 

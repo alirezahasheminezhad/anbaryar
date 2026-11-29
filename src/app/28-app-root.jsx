@@ -1181,6 +1181,10 @@
                 if(cloudBusy) return;
                 setCloudBusy(true); setCloudError('');
                 try {
+                    if (!(items.length || invoices.length || notes.length || transactions.length || purchases.length || processingOrders.length || consignments.length)) {
+                        if (!automatic) toast.show('اطلاعاتی برای پشتیبان‌گیری وجود ندارد؛ پشتیبان خالی ساخته نمی‌شود.');
+                        return;
+                    }
                     const snapshot = await makeCloudBackupSnapshot();
                     const result = await AY_CLOUD.upload(snapshot);
                     localStorage.setItem('anbaryar_cloud_last_backup', new Date().toISOString());
@@ -1539,6 +1543,19 @@
                     setCloudError(err?.message || 'اتصال گوگل انجام نشد');
                 } finally { setCloudBusy(false); }
             };
+            const handleCloudSignOut = async () => {
+                const ok = await confirmAction('از حساب خارج می‌شوی؟ اطلاعات همین دستگاه پاک نمی‌شود، اما تا ورود دوباره، همگام‌سازی ابری متوقف است.');
+                if (!ok) return;
+                try {
+                    setCloudBusy(true); setCloudError('');
+                    await AY_CLOUD.signOut();
+                    setCloudAccount(null);
+                    setCloudSyncStatus('idle');
+                    toast.show('از حساب خارج شدی.');
+                } catch(err) {
+                    setCloudError(err?.message || 'خروج از حساب انجام نشد');
+                } finally { setCloudBusy(false); }
+            };
             const handleCloudGoogleLogin = async () => {
                 try {
                     setCloudBusy(true); setCloudError('');
@@ -1864,15 +1881,15 @@
                                             </div>
                                             <div className="min-w-0">
                                                 <h3 className="text-lg font-black text-slate-800">حساب ابری انباریار</h3>
-                                                <p className="text-xs text-slate-400 mt-1 truncate">{cloudAccount?.user?.email || (cloudAccount?.user?.is_anonymous ? "حساب موقت این دستگاه" : "برای بررسی وضعیت، فهرست را تازه‌سازی کنید")}</p>
+                                                <p className="text-xs text-slate-400 mt-1 truncate">{cloudAccount?.user?.email || (cloudAccount?.user ? "ورود انجام شده" : "وارد نشده‌ای")}</p>
                                             </div>
                                         </div>
-                                        <span className={`text-xs font-bold px-3 py-1.5 rounded-full ${(cloudAccount?.identities || []).some(identity => identity.provider === 'google') ? 'text-emerald-700 bg-emerald-50' : 'text-amber-700 bg-amber-50'}`}>
-                                            {(cloudAccount?.identities || []).some(identity => identity.provider === 'google') ? 'Google متصل' : 'Google متصل نیست'}
+                                        <span className={`text-xs font-bold px-3 py-1.5 rounded-full ${cloudAccount?.user ? 'text-emerald-700 bg-emerald-50' : 'text-amber-700 bg-amber-50'}`}>
+                                            {cloudAccount?.user ? 'وارد شده' : 'وارد نشده'}
                                         </span>
                                     </div>
-                                    <p className="mt-3 text-xs text-slate-500">برای اشتراک اطلاعات بین دستگاه‌ها، با همان حساب Google در همه‌ی دستگاه‌ها وارد شوید. گزینه‌ی «اتصال گوگل به همین دستگاه» حساب موقت را به Google پیوند می‌دهد و نیازمند فعال‌بودن Allow manual linking در تنظیمات Auth پروژه‌ی Supabase است. ورود Google در نسخه‌ی آنلاین و فایل آفلاین از پنجره‌ی جدا انجام می‌شود؛ در فایل آفلاین، تأیید نهایی انتقال نشست لازم است.</p>
-                                    <div className="flex flex-wrap gap-2 mt-4"><button onClick={handleCloudLinkGoogle} className="rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white">اتصال گوگل به همین دستگاه</button><button onClick={handleCloudGoogleLogin} className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700">ورود با حساب Google</button></div>
+                                    <p className="mt-3 text-xs text-slate-500">هر ایمیلی که با آن وارد شوی، اطلاعات همان ایمیل در همه‌ی دستگاه‌ها می‌آید و آخرین ذخیره همیشه در فضای ابری می‌ماند. بدون ورود، برنامه فقط روی همین دستگاه کار می‌کند.</p>
+                                    <div className="flex flex-wrap gap-2 mt-4"><button onClick={handleCloudGoogleLogin} disabled={cloudBusy} className="rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">ورود با Google</button>{cloudAccount?.user && <button onClick={handleCloudSignOut} disabled={cloudBusy} className="rounded-full border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold text-rose-700 disabled:opacity-50">خروج از حساب</button>}</div>
                                     <div className="mt-5 border-t border-slate-100 pt-4">
                                         <label className="block text-xs font-bold text-slate-700 mb-2">ورود با ایمیل</label>
                                         <div className="flex flex-wrap gap-2">
@@ -1887,7 +1904,7 @@
                                             <button onClick={()=>handleCloudSync('manual')} disabled={cloudBusy || cloudSyncStatus==='syncing'} className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 disabled:opacity-50">همگام‌سازی همین الان</button>
                                         </div>
                                         <p className="mt-2 text-[11px] text-slate-400">تغییرات هر دستگاه پس از ذخیره‌ی محلی خودکار ارسال می‌شوند و دستگاه‌های دیگر در نوبت بررسی بعدی (حداکثر حدود ۱۵ ثانیه) آن را دریافت می‌کنند. هنگام قطع اینترنت، کار ادامه دارد و پس از اتصال صف تغییرات ارسال می‌شود.</p>
-                                        <p className="mt-2 text-[11px] text-slate-400">اگر رمز امنیتی محلی فعال باشد، داده‌ی ابری رمزنگاری می‌شود؛ اولین اتصال دستگاه جدید ممکن است یک‌بار رمز دستگاهی را بخواهد که رمزنگاری ابری را شروع کرده است.</p>
+                                        <p className="mt-2 text-[11px] text-slate-400">نسخه‌ی ابری رمز جداگانه ندارد و فقط با ورود همان ایمیل قابل دسترسی است. علاوه بر آخرین ذخیره، چند نسخه‌ی تاریخی خودکار هم نگه‌داری می‌شود (در بخش پشتیبان‌گیری قابل بازیابی است).</p>
                                         {cloudSyncConflict && <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
                                             <p className="text-xs font-bold text-amber-900">دو نسخه‌ی متفاوت پیدا شد. برای جلوگیری از حذف ناخواسته‌ی اطلاعات، انتخاب کن کدام نسخه مبنا باشد.</p>
                                             <div className="mt-3 flex flex-wrap gap-2">
