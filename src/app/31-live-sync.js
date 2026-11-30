@@ -216,16 +216,15 @@ const AY_LIVE = (() => {
         const synced = localStorage.getItem('anbary_cloud_sync_local_updated_at') || '';
         return !!localStorage.getItem('anbary_cloud_sync_force_dirty') || (!!updated && updated !== synced);
     };
-    const downloadStash = (stash, label) => {
-        try {
-            const blob = new Blob([JSON.stringify(stash)], { type: 'application/json' });
+    const downloadStash = async (stash, label) => {
+            const lock = JSON.parse(stash.localStorage[SETTINGS_KEY] || 'null')?.backupLock;
+            const blob = new Blob([JSON.stringify(await sealBackup(stash, lock))], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
             a.download = 'AnbarYar-AccountSwitch-' + String(label || 'old').replace(/[^\w.@-]+/g, '_') + '-' + new Date().toISOString().slice(0, 10) + '.json';
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 4000);
-        } catch (_) {}
     };
     // نگه‌داری نسخه‌ی محلی پیش از جایگزینی با نسخه‌ی ابری: در IndexedDB (ay_stash:<کلید>) ذخیره و تأیید می‌شود؛
     // اگر هنوز همگام‌نشده بود، یک فایل JSON هم دانلود می‌شود. در صورت شکست، خطا پرتاب می‌شود و جایگزینی انجام نمی‌شود.
@@ -244,7 +243,7 @@ const AY_LIVE = (() => {
         await idbPut(key, stash);
         const check = await idbGet(key);
         if (!check || check.savedAt !== stash.savedAt) throw new Error('نسخه‌ی امن این دستگاه ذخیره نشد؛ جایگزینی انجام نشد.');
-        if (stash.unsynced) downloadStash(stash, String(label || 'local').slice(0, 8));
+        if (stash.unsynced) await downloadStash(stash, String(label || 'local').slice(0, 8));
         return true;
     };
     const isRealOwner = (id) => !!id && readMeta().owners[id]?.anon === false;

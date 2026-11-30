@@ -1138,7 +1138,7 @@
                             invDb:{products:await getIDBAll('InvDB_v4','products'),history:await getIDBAll('InvDB_v4','history')}
                         }
                     };
-                    const blob=new Blob([JSON.stringify(data)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a');
+                    const blob=new Blob([JSON.stringify(await sealBackup(data, appSettings.backupLock))],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a');
                     a.href=url; a.download=`AnbarYar-Full-Backup-${new Date().toLocaleDateString('fa-IR').replace(/\//g,'-')}-${new Date().toTimeString().slice(0,5).replace(/:/g,'-')}.aybackup.json`;
                     document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); toast.show('پشتیبان کامل تمام برنامه ساخته شد'); return true;
                 } catch(err){ console.error(err); toast.show('ساخت پشتیبان کامل ناموفق بود'); return false; }
@@ -1169,7 +1169,7 @@
                         return;
                     }
                     const snapshot = await makeCloudBackupSnapshot();
-                    const result = await AY_CLOUD.upload(snapshot);
+                    const result = await AY_CLOUD.upload(await sealBackup(snapshot, appSettings.backupLock));
                     localStorage.setItem('anbaryar_cloud_last_backup', new Date().toISOString());
                     const list = await AY_CLOUD.list();
                     setCloudBackups(list.backups || []);
@@ -1215,13 +1215,15 @@
                 setConsignments(restored.consignments);
 
                 if (raw?.settings && typeof raw.settings === 'object') {
-                    const merged = { ...appSettings, ...raw.settings };
+                    const previousOwner = localStorage.getItem('anbary_cloud_sync_owner') || '';
+                    // رمز بکاپ یک حساب به حساب دیگر منتقل نشود
+                    const merged = { ...appSettings, ...(previousOwner && previousOwner !== ownerId ? { backupLock: null } : {}), ...raw.settings };
                     setAppSettings(merged);
                     saveSettings(merged);
                 }
                 if (raw?.localStorage && typeof raw.localStorage === 'object') {
                     Object.entries(raw.localStorage).forEach(([key, value]) => {
-                        if (key === SECURITY_KEY || key === STORAGE_KEY || isDeviceOnlyKey(key)) return;
+                        if (key === SECURITY_KEY || key === STORAGE_KEY || (key === SETTINGS_KEY && raw.settings) || isDeviceOnlyKey(key)) return;
                         try { localStorage.setItem(key, value); } catch(e) {}
                     });
                 }
@@ -1327,7 +1329,7 @@
                     const localHasRealData = !!(items.length || invoices.length || notes.length || transactions.length || purchases.length || processingOrders.length || consignments.length);
                     const markerOwner = localStorage.getItem('anbary_cloud_sync_owner') || '';
                     const markerIsOtherRealAccount = !!markerOwner && markerOwner !== ownerId && AY_LIVE.isRealOwner(markerOwner);
-                    const emptyRecord = { snapshot: { data: { items: [], invoices: [], notes: [], transactions: [], purchases: [], processingOrders: [], consignments: [] }, embedded: { invDb: { products: [], history: [] } } }, revision: 0 };
+                    const emptyRecord = { snapshot: { settings: { backupLock: null }, data: { items: [], invoices: [], notes: [], transactions: [], purchases: [], processingOrders: [], consignments: [] }, embedded: { invDb: { products: [], history: [] } } }, revision: 0 };
                     const startFromNothing = async () => {
                         if (markerIsOtherRealAccount) {
                             // داده‌های این دستگاه مال حساب دیگری بوده؛ حساب جدید خالی شروع می‌شود.
@@ -1574,13 +1576,26 @@
                 return { format: 'ANBARYAR_FULL_BACKUP', data, settings: parse(raw.localStorage[SETTINGS_KEY]), localStorage: raw.localStorage, embedded: { invDb: raw.invDb } };
             };
 
+            const [lockedBackup, setLockedBackup] = useState(null); // { file, resolve }
+            const askBackupPassword = (file) => new Promise(resolve => setLockedBackup({ file, resolve }));
+            const closeLockedBackup = (opened) => { lockedBackup.resolve(opened); setLockedBackup(null); };
+            const handleBackupLockChange = (backupLock) => {
+                const next = { ...appSettings, backupLock };
+                setAppSettings(next); saveSettings(next);
+            };
+
             const handleSystemRestore = (e) => {
                 const file = e.target.files?.[0];
                 if(!file) return;
                 const reader = new FileReader();
                 reader.onload = async (evt) => {
                     try {
-                        const raw = fromDeviceSafetyCopy(JSON.parse(evt.target?.result || 'null'));
+                        let parsed = JSON.parse(evt.target?.result || 'null');
+                        if (parsed?.format === AY_LOCKED_FORMAT) {
+                            parsed = await askBackupPassword(parsed);
+                            if (!parsed) return;
+                        }
+                        const raw = fromDeviceSafetyCopy(parsed);
                         // پشتیبانی از چند نسل فرمت بکاپ: بکاپ کامل جدید، payload مستقیم،
                         // و فایل‌هایی که داده‌ها را داخل data قرار داده‌اند.
                         const source = raw?.format === 'ANBARYAR_FULL_BACKUP'
@@ -1610,11 +1625,11 @@
                         setConsignments(restored.consignments);
 
                         if(raw?.format === 'ANBARYAR_FULL_BACKUP' && raw.settings && typeof raw.settings === 'object') {
-                            const merged = { ...appSettings, ...raw.settings };
+                            const merged = { ...appSettings, ...raw.settings, backupLock: appSettings.backupLock !== undefined ? appSettings.backupLock : raw.settings.backupLock };
                             setAppSettings(merged);
                             saveSettings(merged);
                         } else if(raw?.settings && typeof raw.settings === 'object') {
-                            const merged = { ...appSettings, ...raw.settings };
+                            const merged = { ...appSettings, ...raw.settings, backupLock: appSettings.backupLock !== undefined ? appSettings.backupLock : raw.settings.backupLock };
                             setAppSettings(merged);
                             saveSettings(merged);
                         }
@@ -1641,7 +1656,7 @@
                         // ابزارهای داخلیِ بکاپ کامل همچنان برگردانده شوند، ولی کلید امنیتی/ورود موقت دست‌نخورده بماند.
                         if(raw?.localStorage && typeof raw.localStorage === 'object') {
                             Object.entries(raw.localStorage).forEach(([k,v]) => {
-                                if(k === SECURITY_KEY || k === STORAGE_KEY || isDeviceOnlyKey(k)) return;
+                                if(k === SECURITY_KEY || k === STORAGE_KEY || (k === SETTINGS_KEY && raw.settings) || isDeviceOnlyKey(k)) return;
                                 try { localStorage.setItem(k,v); } catch(e) {}
                             });
                         }
@@ -1863,6 +1878,8 @@
                                     <div className="flex flex-wrap gap-3 mt-5"><button onClick={()=>handleCloudUpload(false)} disabled={cloudBusy} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-5 py-3 rounded-full text-sm font-black transition"><Save size={18}/>{cloudBusy?'در حال انجام...':'ذخیره در فضای ابری'}</button><button onClick={refreshCloudBackups} disabled={cloudBusy} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-3 rounded-full text-sm font-black transition"><Upload size={18}/>دریافت فهرست ابری</button><button onClick={handleSystemBackup} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-full text-sm font-black transition"><Save size={18}/> ساخت پشتیبان کامل</button><label className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 px-5 py-3 rounded-full text-sm font-black cursor-pointer hover:bg-slate-50 transition"><Upload size={18}/> بازیابی<input type="file" accept=".json,.aybackup" className="hidden" onChange={handleSystemRestore}/></label></div>
                                 </div>
 
+                                <BackupLockCard lock={appSettings.backupLock} onChange={handleBackupLockChange}/>
+
                                 <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 mt-5">
                                     <div className="flex items-center justify-between gap-3">
                                         <div className="flex items-center gap-3 min-w-0">
@@ -1908,7 +1925,7 @@
                                     {cloudError && <p className="mt-3 text-xs text-rose-600">{cloudError}</p>}
                                 </div>
                                 <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 mt-5">
-                                    <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-black text-slate-800">پشتیبان‌های ابری Supabase</h3><p className="text-xs text-slate-400 mt-1">نسخه‌های دستی و تاریخی خودکار؛ حداکثر ۳۰ نسخه یا ۶۰۰ مگابایت. قدیمی‌ترین نسخه‌ها پس از ذخیره موفق نسخه جدید حذف می‌شوند.</p></div><span className="text-xs font-bold text-emerald-700">فضای خصوصی</span></div>
+                                    <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-black text-slate-800">پشتیبان‌های ابری Supabase</h3><p className="text-xs text-slate-400 mt-1">نسخه‌های دستی و تاریخی خودکار. بعد از هر ذخیره‌ی دستی، اگر از ۳۰ نسخه یا ۶۰۰ مگابایت بیشتر شود قدیمی‌ترین‌ها خودکار حذف می‌شوند.</p></div><span className="text-xs font-bold text-emerald-700">فضای خصوصی</span></div>
                                     {cloudError && <p className="mt-3 text-xs text-rose-600">{cloudError}</p>}
                                     <div className="mt-4 space-y-2">
                                         {cloudBackups.length===0 ? <p className="text-xs text-slate-400">برای مشاهده نسخه‌ها، «دریافت فهرست ابری» را بزنید.</p> : cloudBackups.map(b=><div key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div className="text-xs"><b>{new Date(b.created_at).toLocaleString('fa-IR')}</b><div className="text-slate-400 mt-1">{(Number(b.size_bytes)/1024/1024).toFixed(2)} مگابایت · {b.app_build||'نسخه نامشخص'}</div></div><button onClick={()=>handleCloudRestore(b.id)} disabled={cloudBusy} className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">بازیابی این نسخه</button></div>)}
@@ -1953,6 +1970,8 @@
                     {editingItem && <EditItemModal item={editingItem} invoices={invoices} processingOrders={processingOrders} purchases={purchases} warehouses={appSettings.warehouses} onClose={()=>setEditingItem(null)} onSave={handleSaveItem} />}
                     {historyItem && <HistoryModal item={historyItem} transactions={transactions} invoices={invoices} purchases={purchases} processingOrders={processingOrders} consignments={consignments} onViewDocument={(row)=>{ if(!row) return; if(row.kind==='invoice') setViewInvoice(row.data); else setViewDocument(row); }} onClose={()=>setHistoryItem(null)} />}
                     {mergeItem && <MergeInventoryModal baseItem={mergeItem} items={items} reservedCounts={reservedCounts} warehouses={appSettings.warehouses} onClose={()=>setMergeItem(null)} onConfirm={handleMergeInventory} />}
+                    {lockedBackup && <BackupPasswordDialog title="این بکاپ رمز دارد" hint="رمزی را وارد کن که هنگام ساخت همین فایل فعال بود." fields={[{ key: 'password', label: 'رمز بکاپ' }]} submitLabel="بازکردن"
+                        onSubmit={async v => closeLockedBackup(await openLockedBackup(lockedBackup.file, v.password || ''))} onClose={() => closeLockedBackup(null)}/>}
                     {excelPreview && <ExcelImportPreviewModal rows={excelPreview} onClose={()=>setExcelPreview(null)} onConfirm={handleConfirmExcelImport} />}
                     {countingItem && <InventoryCountModal item={countingItem} onClose={()=>setCountingItem(null)} onConfirm={handleAdjustInventory} />}
                     {viewDocument && <DocumentDetailsModal row={viewDocument} inventoryItems={items} onClose={()=>setViewDocument(null)} />}

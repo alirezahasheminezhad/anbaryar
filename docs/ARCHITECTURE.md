@@ -53,6 +53,7 @@ CI (`.github/workflows/check.yml`) با setup-node + `npm ci` و سپس `python3
 | `src/app/27-embedded-tools.jsx` | 2 KB | رمزگشایی و نمایش افزونه‌های داخلی (EmbeddedToolView). |
 | `src/app/28-app-root.jsx` | 112 KB | کامپوننت ریشه‌ی App: state سراسری، handlerهای ثبت/ویرایش/حذف و مسیریابی بین view‌ها. |
 | `src/app/30-cloud-backup.js` | 21 KB | اتصال اختیاری Supabase: ورود Google پنجره‌ای، انتقال امن نشست از popup/file://، حساب، پشتیبان و همگام‌سازی ابری. |
+| `src/app/32-backup-lock.jsx` | 8 KB | رمز اختیاری فایل بکاپ: قفل/بازکردن، پنجره‌ی رمز و کارت تنظیم. |
 | `src/app/29-boot.jsx` | 0 KB | راه‌اندازی: لاگ خطاها و render ریشه. |
 | `src/99-html-tail.html` | 0 KB | بستن تگ‌های script/body/html. (خطوط 10684–10686 نسخه‌ی اولیه) |
 

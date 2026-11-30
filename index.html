@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.29-safe-fixes';
+const APP_BUILD = '10.30-backup-password';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -5365,7 +5365,7 @@ const MotherBagRow = ({
 // ===== مستندات برنامه =====
 // نگهداری: هر تغییری که در برنامه داده می‌شود، باید این متن هم به‌روز شود (و شماره‌ی نسخه/تاریخ بالای آن).
 // هدف: هر هوش مصنوعی یا هر فردی که این فایل را می‌بیند، در کمترین زمان بفهمد برنامه چیست و کجا را باید بخواند.
-const APP_DOCS_VERSION = 'v7.21 — ۱۴۰۵/۰۹/۰۹';
+const APP_DOCS_VERSION = 'v7.22 — ۱۴۰۵/۰۹/۰۹';
 const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار یار» (Pro Mahak Sync)
 
 نسخه‌ی مستندات: ${APP_DOCS_VERSION}
@@ -5551,6 +5551,7 @@ const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار ی
 - تاریخچه‌ی تغییرات:
   - v7.20 (build 10.24): محدودکردن بازیابی کلید به شناسه‌ی حساب احراز هویت‌شده؛ هنگام تغییر/خروج حساب، کلید فعال حافظه پاک می‌شود تا کلید یک حساب برای حساب دیگر استفاده نشود.
   - v7.21 (build 10.29): ارسال نشست ورود در حالت popup فقط به مبدأ خود برنامه و هشدار در تأیید نسخه‌ی آفلاین؛ رد فایل بازیابیِ بدون فهرست کالا و نمایش تعداد کالا/فاکتور پیش از جایگزینی؛ بازیابی فایل AccountSwitch؛ حذف توکن ورود و شناسه‌ی دستگاه از بکاپ‌ها و ساخت شناسه‌ی تازه‌ی دستگاه؛ قفل خودکار از آخرین فعالیت؛ اصلاح service worker.
+  - v7.22 (build 10.30): رمز اختیاری فایل بکاپ (ماژول 32-backup-lock). بکاپ دستی، بکاپ ابری دستی و فایل نجاتِ دانلودی قفل می‌شوند؛ همگام‌سازی و نسخه‌های خودکار ابری قفل نمی‌شوند. رمز ذخیره نمی‌شود و فراموشی آن جبران‌ناپذیر است.
   - v7.19 (build 10.23): جداسازی رمز بازیابی ابری از رمز قفل محلی؛ مهاجرت قالب قدیمی v2 به v3، کلید تصادفی AES-GCM با key envelope، verifier مستقل با مشتق‌سازی دامنه‌ای و cache محافظت‌شده‌ی مختص هر دستگاه.
   - v7.17 (build 10.20): ورود Google پنجره‌ای با callback روی GitHub Pages، انتقال نشست به صفحه‌ی اصلی با nonce، fallback از BroadcastChannel، نمایش وضعیت اتصال/همگام‌سازی و عکس پروفایل Google در نوار بالا.
   - v7.16 (build 10.19): دکمه‌ی «چاپ کارهای باز» در یادداشت‌ها؛ همه‌ی یادداشت‌های انجام‌نشده و غیرآرشیو در یک چاپ (A4/A5، رنگی یا سیاه‌وسفید).
@@ -18541,6 +18542,246 @@ const EmbeddedToolView = ({
   })));
 };
 
+// کلید عمومی (در تنظیمات) برای قفل‌کردن بدون پرسیدن رمز است؛ کلید خصوصی فقط با رمز باز می‌شود و خود رمز هیچ‌جا ذخیره نمی‌شود.
+const AY_LOCKED_FORMAT = 'ANBARYAR_LOCKED';
+const AY_RSA = {
+  name: 'RSA-OAEP',
+  hash: 'SHA-256'
+};
+const backupPasswordKey = async (password, saltB64) => {
+  const base = await crypto.subtle.importKey('raw', textEncoder.encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({
+    name: 'PBKDF2',
+    salt: unb64(saltB64),
+    iterations: 600000,
+    hash: 'SHA-256'
+  }, base, {
+    name: 'AES-GCM',
+    length: 256
+  }, false, ['encrypt', 'decrypt']);
+};
+const aesSeal = async (bytes, key) => {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return {
+    iv: b64(iv),
+    data: b64(await crypto.subtle.encrypt({
+      name: 'AES-GCM',
+      iv
+    }, key, bytes))
+  };
+};
+const aesOpen = (box, key) => crypto.subtle.decrypt({
+  name: 'AES-GCM',
+  iv: unb64(box.iv)
+}, key, unb64(box.data));
+const pipeBytes = async (bytes, transform) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer());
+const makeBackupLock = async password => {
+  const pair = await crypto.subtle.generateKey({
+    ...AY_RSA,
+    modulusLength: 3072,
+    publicExponent: new Uint8Array([1, 0, 1])
+  }, true, ['encrypt', 'decrypt']);
+  const salt = randomB64(16);
+  const box = await aesSeal(await crypto.subtle.exportKey('pkcs8', pair.privateKey), await backupPasswordKey(password, salt));
+  return {
+    v: 1,
+    publicKey: b64(await crypto.subtle.exportKey('spki', pair.publicKey)),
+    salt,
+    iv: box.iv,
+    privateKey: box.data
+  };
+};
+// رمز نادرست → خطا
+const unlockBackupPrivateKey = async (lock, password) => {
+  const key = await backupPasswordKey(password, lock.salt);
+  let pkcs8;
+  try {
+    pkcs8 = await aesOpen({
+      iv: lock.iv,
+      data: lock.privateKey
+    }, key);
+  } catch (_) {
+    throw new Error('رمز بکاپ نادرست است.');
+  }
+  return crypto.subtle.importKey('pkcs8', pkcs8, AY_RSA, false, ['decrypt']);
+};
+// اگر قفل تنظیم نشده باشد همان داده برمی‌گردد؛ اگر تنظیم شده و قفل‌کردن شکست بخورد خطا می‌دهد (هرگز نسخه‌ی بدون رمز نمی‌سازد).
+const sealBackup = async (backup, lock) => {
+  if (!lock) return backup;
+  const publicKey = await crypto.subtle.importKey('spki', unb64(lock.publicKey), AY_RSA, false, ['encrypt']);
+  const rawKey = crypto.getRandomValues(new Uint8Array(32));
+  const dataKey = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['encrypt']);
+  let bytes = textEncoder.encode(JSON.stringify(backup));
+  const gz = 'CompressionStream' in window;
+  if (gz) bytes = await pipeBytes(bytes, new CompressionStream('gzip'));
+  const box = await aesSeal(bytes, dataKey);
+  return {
+    format: AY_LOCKED_FORMAT,
+    v: 1,
+    appBuild: APP_BUILD + ' locked',
+    schemaVersion: APP_SCHEMA_VERSION,
+    date: new Date().toISOString(),
+    lock: {
+      salt: lock.salt,
+      iv: lock.iv,
+      privateKey: lock.privateKey
+    },
+    key: b64(await crypto.subtle.encrypt(AY_RSA, publicKey, rawKey)),
+    gz,
+    iv: box.iv,
+    data: box.data
+  };
+};
+const openLockedBackup = async (file, password) => {
+  const privateKey = await unlockBackupPrivateKey(file.lock, password);
+  try {
+    const rawKey = await crypto.subtle.decrypt(AY_RSA, privateKey, unb64(file.key));
+    const dataKey = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['decrypt']);
+    let bytes = new Uint8Array(await aesOpen(file, dataKey));
+    if (file.gz) bytes = await pipeBytes(bytes, new DecompressionStream('gzip'));
+    return JSON.parse(textDecoder.decode(bytes));
+  } catch (_) {
+    throw new Error('فایل بکاپ خراب یا دست‌کاری شده است.');
+  }
+};
+
+// fields: [{key,label}] ؛ onSubmit(values) در صورت خطا throw می‌کند و پنجره باز می‌ماند.
+const BackupPasswordDialog = ({
+  title,
+  hint,
+  fields,
+  submitLabel,
+  onSubmit,
+  onClose
+}) => {
+  const [values, setValues] = useState({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async e => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await onSubmit(values);
+    } catch (err) {
+      setError(err?.message || 'انجام نشد.');
+      setBusy(false);
+    }
+  };
+  return /*#__PURE__*/React.createElement(DialogFrame, {
+    onClose: onClose,
+    closeOnBackdrop: false,
+    label: title,
+    backdropClassName: "fixed inset-0 z-[95] bg-slate-950/50 flex items-center justify-center p-4",
+    panelClassName: "w-full max-w-md bg-white rounded-3xl shadow-2xl p-6"
+  }, /*#__PURE__*/React.createElement("form", {
+    onSubmit: submit,
+    className: "space-y-3",
+    dir: "rtl"
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "font-black text-slate-800"
+  }, title), hint && /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 leading-6"
+  }, hint), fields.map((f, i) => /*#__PURE__*/React.createElement("label", {
+    key: f.key,
+    className: "block text-xs font-bold text-slate-700"
+  }, f.label, /*#__PURE__*/React.createElement("input", {
+    type: "password",
+    autoFocus: i === 0,
+    autoComplete: "off",
+    value: values[f.key] || '',
+    onChange: e => setValues({
+      ...values,
+      [f.key]: e.target.value
+    }),
+    className: "mt-1 w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-indigo-500"
+  }))), error && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    className: "text-xs font-bold text-red-600 bg-red-50 border border-red-100 rounded-xl p-3"
+  }, error), /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-2"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onClose,
+    className: "flex-1 border border-slate-200 rounded-xl py-2.5 font-bold text-slate-600 text-sm"
+  }, "\u0627\u0646\u0635\u0631\u0627\u0641"), /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    disabled: busy,
+    className: "flex-1 bg-indigo-600 text-white rounded-xl py-2.5 font-bold disabled:opacity-60 text-sm"
+  }, busy ? 'در حال انجام...' : submitLabel))));
+};
+const BackupLockCard = ({
+  lock,
+  onChange
+}) => {
+  const [mode, setMode] = useState(null); // 'set' | 'change' | 'remove'
+  const confirmAction = useConfirm();
+  const toast = useToast();
+  const current = {
+    key: 'current',
+    label: 'رمز فعلی بکاپ'
+  };
+  const fresh = [{
+    key: 'next',
+    label: 'رمز جدید (حداقل ۸ کاراکتر)'
+  }, {
+    key: 'again',
+    label: 'تکرار رمز جدید'
+  }];
+  const submit = async v => {
+    if (mode !== 'set') await unlockBackupPrivateKey(lock, v.current || '');
+    if (mode === 'remove') {
+      onChange(null);
+      toast.show('رمز بکاپ برداشته شد.');
+    } else {
+      if ((v.next || '').length < 8) throw new Error('رمز باید حداقل ۸ کاراکتر باشد.');
+      if (v.next !== v.again) throw new Error('تکرار رمز یکسان نیست.');
+      onChange(await makeBackupLock(v.next));
+      toast.show('رمز بکاپ ثبت شد. از این پس بکاپ‌ها قفل می‌شوند.');
+    }
+    setMode(null);
+  };
+  const forgot = async () => {
+    if (await confirmAction('رمز فراموش‌شده قابل بازیابی نیست و بکاپ‌های قفل‌شده‌ی قبلی فقط با همان رمز باز می‌شوند. برای بکاپ‌های بعدی رمز تازه تعیین شود؟')) setMode('set');
+  };
+  const button = 'rounded-full border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700';
+  return /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-3xl border border-slate-200 shadow-sm p-6 mt-5"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center justify-between gap-3"
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "text-lg font-black text-slate-800 flex items-center gap-2"
+  }, /*#__PURE__*/React.createElement(Lock, {
+    size: 18
+  }), " \u0631\u0645\u0632 \u0641\u0627\u06CC\u0644 \u0628\u06A9\u0627\u067E"), /*#__PURE__*/React.createElement("span", {
+    className: `text-xs font-bold px-3 py-1.5 rounded-full ${lock ? 'text-emerald-700 bg-emerald-50' : 'text-amber-700 bg-amber-50'}`
+  }, lock ? 'فعال' : 'غیرفعال')), /*#__PURE__*/React.createElement("p", {
+    className: "mt-3 text-xs text-slate-500 leading-6"
+  }, "\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC \u0627\u0633\u062A. \u0627\u06AF\u0631 \u0641\u0639\u0627\u0644 \u0628\u0627\u0634\u062F\u060C \xAB\u0633\u0627\u062E\u062A \u067E\u0634\u062A\u06CC\u0628\u0627\u0646 \u06A9\u0627\u0645\u0644\xBB \u0648 \xAB\u0630\u062E\u06CC\u0631\u0647 \u062F\u0631 \u0641\u0636\u0627\u06CC \u0627\u0628\u0631\u06CC\xBB \u0641\u0627\u06CC\u0644 \u0642\u0641\u0644\u200C\u0634\u062F\u0647 \u0645\u06CC\u200C\u0633\u0627\u0632\u0646\u062F \u0648 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0622\u0646 \u0631\u0645\u0632 \u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u062F. \u0648\u0631\u0648\u062F \u0628\u0627 Google \u0648 \u0647\u0645\u06AF\u0627\u0645\u200C\u0633\u0627\u0632\u06CC \u062A\u063A\u06CC\u06CC\u0631\u06CC \u0646\u0645\u06CC\u200C\u06A9\u0646\u062F \u0648 \u0631\u0645\u0632 \u0646\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u062F\u061B \u062E\u0631\u0648\u062C\u06CC \u0627\u06A9\u0633\u0644\u060C \u0639\u06A9\u0633 \u0641\u0627\u06A9\u062A\u0648\u0631 \u0648 \u0646\u0633\u062E\u0647\u200C\u0647\u0627\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0628\u0631\u06CC \u0642\u0641\u0644 \u0646\u0645\u06CC\u200C\u0634\u0648\u0646\u062F."), /*#__PURE__*/React.createElement("p", {
+    className: "mt-2 text-xs text-rose-600 leading-6"
+  }, "\u0627\u06AF\u0631 \u0631\u0645\u0632 \u0631\u0627 \u0641\u0631\u0627\u0645\u0648\u0634 \u06A9\u0646\u06CC\u060C \u0628\u06A9\u0627\u067E\u200C\u0647\u0627\u06CC \u0642\u0641\u0644\u200C\u0634\u062F\u0647 \u0628\u0627\u0632 \u0646\u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0622\u0646 \u0631\u0627 \u062C\u0627\u06CC \u0627\u0645\u0646 \u0646\u06AF\u0647 \u062F\u0627\u0631. \u0628\u0639\u062F \u0627\u0632 \u062A\u063A\u06CC\u06CC\u0631 \u0631\u0645\u0632\u060C \u0628\u06A9\u0627\u067E\u200C\u0647\u0627\u06CC \u0642\u062F\u06CC\u0645\u06CC \u0647\u0645\u0686\u0646\u0627\u0646 \u0631\u0645\u0632 \u0642\u062F\u06CC\u0645\u06CC \u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0646\u062F."), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap gap-2 mt-4"
+  }, lock ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    onClick: () => setMode('change'),
+    className: button
+  }, "\u062A\u063A\u06CC\u06CC\u0631 \u0631\u0645\u0632"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => setMode('remove'),
+    className: button
+  }, "\u0628\u0631\u062F\u0627\u0634\u062A\u0646 \u0631\u0645\u0632"), /*#__PURE__*/React.createElement("button", {
+    onClick: forgot,
+    className: button
+  }, "\u0631\u0645\u0632 \u0631\u0627 \u0641\u0631\u0627\u0645\u0648\u0634 \u06A9\u0631\u062F\u0647\u200C\u0627\u0645")) : /*#__PURE__*/React.createElement("button", {
+    onClick: () => setMode('set'),
+    className: "rounded-full bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white"
+  }, "\u062A\u0639\u06CC\u06CC\u0646 \u0631\u0645\u0632 \u0628\u06A9\u0627\u067E")), mode && /*#__PURE__*/React.createElement(BackupPasswordDialog, {
+    key: mode,
+    title: mode === 'set' ? 'تعیین رمز بکاپ' : mode === 'change' ? 'تغییر رمز بکاپ' : 'برداشتن رمز بکاپ',
+    fields: mode === 'set' ? fresh : mode === 'change' ? [current, ...fresh] : [current],
+    submitLabel: "\u062B\u0628\u062A",
+    onSubmit: submit,
+    onClose: () => setMode(null)
+  }));
+};
 // فهرست نماهای معتبر برای همگام‌سازی سبک با location.hash (بدون router سنگین).
 const AY_VIEWS = ['dashboard', 'pos', 'history', 'purchases', 'processing', 'consignments', 'estelam', 'backup', 'notes', 'docs', 'reminders', 'check-rass', 'inventory-master', 'today-exits', 'partial-shipments', 'item-flow', 'settings', 'critical', 'mahak-import', 'mother-bag-stock'];
 const App = () => {
@@ -20167,7 +20408,7 @@ const App = () => {
           }
         }
       };
-      const blob = new Blob([JSON.stringify(data)], {
+      const blob = new Blob([JSON.stringify(await sealBackup(data, appSettings.backupLock))], {
         type: 'application/json'
       });
       const url = URL.createObjectURL(blob);
@@ -20238,7 +20479,7 @@ const App = () => {
         return;
       }
       const snapshot = await makeCloudBackupSnapshot();
-      const result = await AY_CLOUD.upload(snapshot);
+      const result = await AY_CLOUD.upload(await sealBackup(snapshot, appSettings.backupLock));
       localStorage.setItem('anbaryar_cloud_last_backup', new Date().toISOString());
       const list = await AY_CLOUD.list();
       setCloudBackups(list.backups || []);
@@ -20287,8 +20528,13 @@ const App = () => {
     setProcessingOrders(restored.processingOrders);
     setConsignments(restored.consignments);
     if (raw?.settings && typeof raw.settings === 'object') {
+      const previousOwner = localStorage.getItem('anbary_cloud_sync_owner') || '';
+      // رمز بکاپ یک حساب به حساب دیگر منتقل نشود
       const merged = {
         ...appSettings,
+        ...(previousOwner && previousOwner !== ownerId ? {
+          backupLock: null
+        } : {}),
         ...raw.settings
       };
       setAppSettings(merged);
@@ -20296,7 +20542,7 @@ const App = () => {
     }
     if (raw?.localStorage && typeof raw.localStorage === 'object') {
       Object.entries(raw.localStorage).forEach(([key, value]) => {
-        if (key === SECURITY_KEY || key === STORAGE_KEY || isDeviceOnlyKey(key)) return;
+        if (key === SECURITY_KEY || key === STORAGE_KEY || key === SETTINGS_KEY && raw.settings || isDeviceOnlyKey(key)) return;
         try {
           localStorage.setItem(key, value);
         } catch (e) {}
@@ -20400,6 +20646,9 @@ const App = () => {
       const markerIsOtherRealAccount = !!markerOwner && markerOwner !== ownerId && AY_LIVE.isRealOwner(markerOwner);
       const emptyRecord = {
         snapshot: {
+          settings: {
+            backupLock: null
+          },
           data: {
             items: [],
             invoices: [],
@@ -20683,13 +20932,35 @@ const App = () => {
       }
     };
   };
+  const [lockedBackup, setLockedBackup] = useState(null); // { file, resolve }
+  const askBackupPassword = file => new Promise(resolve => setLockedBackup({
+    file,
+    resolve
+  }));
+  const closeLockedBackup = opened => {
+    lockedBackup.resolve(opened);
+    setLockedBackup(null);
+  };
+  const handleBackupLockChange = backupLock => {
+    const next = {
+      ...appSettings,
+      backupLock
+    };
+    setAppSettings(next);
+    saveSettings(next);
+  };
   const handleSystemRestore = e => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = async evt => {
       try {
-        const raw = fromDeviceSafetyCopy(JSON.parse(evt.target?.result || 'null'));
+        let parsed = JSON.parse(evt.target?.result || 'null');
+        if (parsed?.format === AY_LOCKED_FORMAT) {
+          parsed = await askBackupPassword(parsed);
+          if (!parsed) return;
+        }
+        const raw = fromDeviceSafetyCopy(parsed);
         // پشتیبانی از چند نسل فرمت بکاپ: بکاپ کامل جدید، payload مستقیم،
         // و فایل‌هایی که داده‌ها را داخل data قرار داده‌اند.
         const source = raw?.format === 'ANBARYAR_FULL_BACKUP' ? raw.data || {} : raw?.data && (raw.data.items || raw.data.invoices) ? raw.data : raw;
@@ -20717,14 +20988,16 @@ const App = () => {
         if (raw?.format === 'ANBARYAR_FULL_BACKUP' && raw.settings && typeof raw.settings === 'object') {
           const merged = {
             ...appSettings,
-            ...raw.settings
+            ...raw.settings,
+            backupLock: appSettings.backupLock !== undefined ? appSettings.backupLock : raw.settings.backupLock
           };
           setAppSettings(merged);
           saveSettings(merged);
         } else if (raw?.settings && typeof raw.settings === 'object') {
           const merged = {
             ...appSettings,
-            ...raw.settings
+            ...raw.settings,
+            backupLock: appSettings.backupLock !== undefined ? appSettings.backupLock : raw.settings.backupLock
           };
           setAppSettings(merged);
           saveSettings(merged);
@@ -20747,7 +21020,7 @@ const App = () => {
         // ابزارهای داخلیِ بکاپ کامل همچنان برگردانده شوند، ولی کلید امنیتی/ورود موقت دست‌نخورده بماند.
         if (raw?.localStorage && typeof raw.localStorage === 'object') {
           Object.entries(raw.localStorage).forEach(([k, v]) => {
-            if (k === SECURITY_KEY || k === STORAGE_KEY || isDeviceOnlyKey(k)) return;
+            if (k === SECURITY_KEY || k === STORAGE_KEY || k === SETTINGS_KEY && raw.settings || isDeviceOnlyKey(k)) return;
             try {
               localStorage.setItem(k, v);
             } catch (e) {}
@@ -21228,7 +21501,10 @@ const App = () => {
     accept: ".json,.aybackup",
     className: "hidden",
     onChange: handleSystemRestore
-  })))), /*#__PURE__*/React.createElement("div", {
+  })))), /*#__PURE__*/React.createElement(BackupLockCard, {
+    lock: appSettings.backupLock,
+    onChange: handleBackupLockChange
+  }), /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-3xl border border-slate-200 shadow-sm p-6 mt-5"
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex items-center justify-between gap-3"
@@ -21327,7 +21603,7 @@ const App = () => {
     className: "text-lg font-black text-slate-800"
   }, "\u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u200C\u0647\u0627\u06CC \u0627\u0628\u0631\u06CC Supabase"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-400 mt-1"
-  }, "\u0646\u0633\u062E\u0647\u200C\u0647\u0627\u06CC \u062F\u0633\u062A\u06CC \u0648 \u062A\u0627\u0631\u06CC\u062E\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631\u061B \u062D\u062F\u0627\u06A9\u062B\u0631 \u06F3\u06F0 \u0646\u0633\u062E\u0647 \u06CC\u0627 \u06F6\u06F0\u06F0 \u0645\u06AF\u0627\u0628\u0627\u06CC\u062A. \u0642\u062F\u06CC\u0645\u06CC\u200C\u062A\u0631\u06CC\u0646 \u0646\u0633\u062E\u0647\u200C\u0647\u0627 \u067E\u0633 \u0627\u0632 \u0630\u062E\u06CC\u0631\u0647 \u0645\u0648\u0641\u0642 \u0646\u0633\u062E\u0647 \u062C\u062F\u06CC\u062F \u062D\u0630\u0641 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F.")), /*#__PURE__*/React.createElement("span", {
+  }, "\u0646\u0633\u062E\u0647\u200C\u0647\u0627\u06CC \u062F\u0633\u062A\u06CC \u0648 \u062A\u0627\u0631\u06CC\u062E\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631. \u0628\u0639\u062F \u0627\u0632 \u0647\u0631 \u0630\u062E\u06CC\u0631\u0647\u200C\u06CC \u062F\u0633\u062A\u06CC\u060C \u0627\u06AF\u0631 \u0627\u0632 \u06F3\u06F0 \u0646\u0633\u062E\u0647 \u06CC\u0627 \u06F6\u06F0\u06F0 \u0645\u06AF\u0627\u0628\u0627\u06CC\u062A \u0628\u06CC\u0634\u062A\u0631 \u0634\u0648\u062F \u0642\u062F\u06CC\u0645\u06CC\u200C\u062A\u0631\u06CC\u0646\u200C\u0647\u0627 \u062E\u0648\u062F\u06A9\u0627\u0631 \u062D\u0630\u0641 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F.")), /*#__PURE__*/React.createElement("span", {
     className: "text-xs font-bold text-emerald-700"
   }, "\u0641\u0636\u0627\u06CC \u062E\u0635\u0648\u0635\u06CC")), cloudError && /*#__PURE__*/React.createElement("p", {
     className: "mt-3 text-xs text-rose-600"
@@ -21483,6 +21759,16 @@ const App = () => {
     warehouses: appSettings.warehouses,
     onClose: () => setMergeItem(null),
     onConfirm: handleMergeInventory
+  }), lockedBackup && /*#__PURE__*/React.createElement(BackupPasswordDialog, {
+    title: "\u0627\u06CC\u0646 \u0628\u06A9\u0627\u067E \u0631\u0645\u0632 \u062F\u0627\u0631\u062F",
+    hint: "\u0631\u0645\u0632\u06CC \u0631\u0627 \u0648\u0627\u0631\u062F \u06A9\u0646 \u06A9\u0647 \u0647\u0646\u06AF\u0627\u0645 \u0633\u0627\u062E\u062A \u0647\u0645\u06CC\u0646 \u0641\u0627\u06CC\u0644 \u0641\u0639\u0627\u0644 \u0628\u0648\u062F.",
+    fields: [{
+      key: 'password',
+      label: 'رمز بکاپ'
+    }],
+    submitLabel: "\u0628\u0627\u0632\u06A9\u0631\u062F\u0646",
+    onSubmit: async v => closeLockedBackup(await openLockedBackup(lockedBackup.file, v.password || '')),
+    onClose: () => closeLockedBackup(null)
   }), excelPreview && /*#__PURE__*/React.createElement(ExcelImportPreviewModal, {
     rows: excelPreview,
     onClose: () => setExcelPreview(null),
@@ -22590,20 +22876,19 @@ const AY_LIVE = (() => {
     const synced = localStorage.getItem('anbary_cloud_sync_local_updated_at') || '';
     return !!localStorage.getItem('anbary_cloud_sync_force_dirty') || !!updated && updated !== synced;
   };
-  const downloadStash = (stash, label) => {
-    try {
-      const blob = new Blob([JSON.stringify(stash)], {
-        type: 'application/json'
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'AnbarYar-AccountSwitch-' + String(label || 'old').replace(/[^\w.@-]+/g, '_') + '-' + new Date().toISOString().slice(0, 10) + '.json';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } catch (_) {}
+  const downloadStash = async (stash, label) => {
+    const lock = JSON.parse(stash.localStorage[SETTINGS_KEY] || 'null')?.backupLock;
+    const blob = new Blob([JSON.stringify(await sealBackup(stash, lock))], {
+      type: 'application/json'
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'AnbarYar-AccountSwitch-' + String(label || 'old').replace(/[^\w.@-]+/g, '_') + '-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
   // نگه‌داری نسخه‌ی محلی پیش از جایگزینی با نسخه‌ی ابری: در IndexedDB (ay_stash:<کلید>) ذخیره و تأیید می‌شود؛
   // اگر هنوز همگام‌نشده بود، یک فایل JSON هم دانلود می‌شود. در صورت شکست، خطا پرتاب می‌شود و جایگزینی انجام نمی‌شود.
@@ -22638,7 +22923,7 @@ const AY_LIVE = (() => {
     await idbPut(key, stash);
     const check = await idbGet(key);
     if (!check || check.savedAt !== stash.savedAt) throw new Error('نسخه‌ی امن این دستگاه ذخیره نشد؛ جایگزینی انجام نشد.');
-    if (stash.unsynced) downloadStash(stash, String(label || 'local').slice(0, 8));
+    if (stash.unsynced) await downloadStash(stash, String(label || 'local').slice(0, 8));
     return true;
   };
   const isRealOwner = id => !!id && readMeta().owners[id]?.anon === false;

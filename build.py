@@ -55,6 +55,7 @@ MODULES = [
     "app/26-embedded-tools-head.jsx",
     "assets/estelam-app.js",
     "app/27-embedded-tools.jsx",
+    "app/32-backup-lock.jsx",
     "app/28-app-root.jsx",
     "app/30-cloud-backup.js",
     "app/31-live-sync.js",
