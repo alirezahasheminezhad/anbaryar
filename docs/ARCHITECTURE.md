@@ -67,3 +67,5 @@ CI (`.github/workflows/check.yml`) با setup-node + `npm ci` و سپس `python3
 - منطق ثبت/حذف/ویرایش سراسری (reconcile موجودی) → `28-app-root.jsx`
 - جستجوی اقلام (نرمال‌سازی ی/ک و نیم‌فاصله) → `smartSearchMatch` در `08-mahak-import.jsx`
 - مستندات کامل داخلیِ برنامه (قوانین مالی/انبار) → `10-app-docs.jsx` (متن `APP_DOCS_MD`)
+
+- `cloudflare/anbaryar-backup/` و `supabase/functions/anbaryar-offsite-export/`: نسخه‌ی دوم شبانه در Cloudflare (جدا از index.html).

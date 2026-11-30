@@ -1881,6 +1881,12 @@
                                 <BackupLockCard lock={appSettings.backupLock} onChange={handleBackupLockChange}/>
 
                                 <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 mt-5">
+                                    <h3 className="text-lg font-black text-slate-800">نسخه‌ی دوم در Cloudflare</h3>
+                                    <p className="mt-2 text-xs text-slate-500 leading-6">هر شب ساعت ۲ بامداد (تهران) آخرین داده‌ی همگام‌شده کپی می‌شود: ۳۵ نسخه‌ی روزانه و حدود ۱۳ نسخه‌ی ماهانه. اگر رمز بکاپ فعال باشد قفل‌شده است. دانلود با «کلید دانلود» خودت انجام می‌شود و فایل با دکمه‌ی «بازیابی» برمی‌گردد.</p>
+                                    <a href="https://anbaryar-backup.ezaccess14ea188.workers.dev/" target="_blank" rel="noopener noreferrer" className="inline-block mt-3 rounded-full bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white">صفحه‌ی دانلود پشتیبان‌ها</a>
+                                </div>
+
+                                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 mt-5">
                                     <div className="flex items-center justify-between gap-3">
                                         <div className="flex items-center gap-3 min-w-0">
                                             <div className="w-12 h-12 shrink-0 rounded-full bg-slate-100 overflow-hidden flex items-center justify-center">

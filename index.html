@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.31-jalali-date';
+const APP_BUILD = '10.32-cloudflare-copy';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -5365,7 +5365,7 @@ const MotherBagRow = ({
 // ===== مستندات برنامه =====
 // نگهداری: هر تغییری که در برنامه داده می‌شود، باید این متن هم به‌روز شود (و شماره‌ی نسخه/تاریخ بالای آن).
 // هدف: هر هوش مصنوعی یا هر فردی که این فایل را می‌بیند، در کمترین زمان بفهمد برنامه چیست و کجا را باید بخواند.
-const APP_DOCS_VERSION = 'v7.23 — ۱۴۰۵/۰۹/۰۹';
+const APP_DOCS_VERSION = 'v7.24 — ۱۴۰۵/۰۹/۰۹';
 const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار یار» (Pro Mahak Sync)
 
 نسخه‌ی مستندات: ${APP_DOCS_VERSION}
@@ -5552,6 +5552,7 @@ const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار ی
   - v7.20 (build 10.24): محدودکردن بازیابی کلید به شناسه‌ی حساب احراز هویت‌شده؛ هنگام تغییر/خروج حساب، کلید فعال حافظه پاک می‌شود تا کلید یک حساب برای حساب دیگر استفاده نشود.
   - v7.21 (build 10.29): ارسال نشست ورود در حالت popup فقط به مبدأ خود برنامه و هشدار در تأیید نسخه‌ی آفلاین؛ رد فایل بازیابیِ بدون فهرست کالا و نمایش تعداد کالا/فاکتور پیش از جایگزینی؛ بازیابی فایل AccountSwitch؛ حذف توکن ورود و شناسه‌ی دستگاه از بکاپ‌ها و ساخت شناسه‌ی تازه‌ی دستگاه؛ قفل خودکار از آخرین فعالیت؛ اصلاح service worker.
   - v7.22 (build 10.30): رمز اختیاری فایل بکاپ (ماژول 32-backup-lock). بکاپ دستی، بکاپ ابری دستی و فایل نجاتِ دانلودی قفل می‌شوند؛ همگام‌سازی و نسخه‌های خودکار ابری قفل نمی‌شوند. رمز ذخیره نمی‌شود و فراموشی آن جبران‌ناپذیر است.
+  - v7.24 (build 10.32): نسخه‌ی دوم شبانه در Cloudflare (Worker «anbaryar-backup» و Edge Function «anbaryar-offsite-export»)؛ پیوند صفحه‌ی دانلود در بخش پشتیبان‌گیری.
   - v7.23 (build 10.31): «تاریخ مورد انتظار» در ویرایش خرید در راه ورودی شمسی شد (ذخیره‌سازی همان ISO میلادی ماند)؛ نام فایل نجات تعویض حساب هم تاریخ شمسی دارد.
   - v7.19 (build 10.23): جداسازی رمز بازیابی ابری از رمز قفل محلی؛ مهاجرت قالب قدیمی v2 به v3، کلید تصادفی AES-GCM با key envelope، verifier مستقل با مشتق‌سازی دامنه‌ای و cache محافظت‌شده‌ی مختص هر دستگاه.
   - v7.17 (build 10.20): ورود Google پنجره‌ای با callback روی GitHub Pages، انتقال نشست به صفحه‌ی اصلی با nonce، fallback از BroadcastChannel، نمایش وضعیت اتصال/همگام‌سازی و عکس پروفایل Google در نوار بالا.
@@ -21574,6 +21575,17 @@ const App = () => {
     lock: appSettings.backupLock,
     onChange: handleBackupLockChange
   }), /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-3xl border border-slate-200 shadow-sm p-6 mt-5"
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "text-lg font-black text-slate-800"
+  }, "\u0646\u0633\u062E\u0647\u200C\u06CC \u062F\u0648\u0645 \u062F\u0631 Cloudflare"), /*#__PURE__*/React.createElement("p", {
+    className: "mt-2 text-xs text-slate-500 leading-6"
+  }, "\u0647\u0631 \u0634\u0628 \u0633\u0627\u0639\u062A \u06F2 \u0628\u0627\u0645\u062F\u0627\u062F (\u062A\u0647\u0631\u0627\u0646) \u0622\u062E\u0631\u06CC\u0646 \u062F\u0627\u062F\u0647\u200C\u06CC \u0647\u0645\u06AF\u0627\u0645\u200C\u0634\u062F\u0647 \u06A9\u067E\u06CC \u0645\u06CC\u200C\u0634\u0648\u062F: \u06F3\u06F5 \u0646\u0633\u062E\u0647\u200C\u06CC \u0631\u0648\u0632\u0627\u0646\u0647 \u0648 \u062D\u062F\u0648\u062F \u06F1\u06F3 \u0646\u0633\u062E\u0647\u200C\u06CC \u0645\u0627\u0647\u0627\u0646\u0647. \u0627\u06AF\u0631 \u0631\u0645\u0632 \u0628\u06A9\u0627\u067E \u0641\u0639\u0627\u0644 \u0628\u0627\u0634\u062F \u0642\u0641\u0644\u200C\u0634\u062F\u0647 \u0627\u0633\u062A. \u062F\u0627\u0646\u0644\u0648\u062F \u0628\u0627 \xAB\u06A9\u0644\u06CC\u062F \u062F\u0627\u0646\u0644\u0648\u062F\xBB \u062E\u0648\u062F\u062A \u0627\u0646\u062C\u0627\u0645 \u0645\u06CC\u200C\u0634\u0648\u062F \u0648 \u0641\u0627\u06CC\u0644 \u0628\u0627 \u062F\u06A9\u0645\u0647\u200C\u06CC \xAB\u0628\u0627\u0632\u06CC\u0627\u0628\u06CC\xBB \u0628\u0631\u0645\u06CC\u200C\u06AF\u0631\u062F\u062F."), /*#__PURE__*/React.createElement("a", {
+    href: "https://anbaryar-backup.ezaccess14ea188.workers.dev/",
+    target: "_blank",
+    rel: "noopener noreferrer",
+    className: "inline-block mt-3 rounded-full bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white"
+  }, "\u0635\u0641\u062D\u0647\u200C\u06CC \u062F\u0627\u0646\u0644\u0648\u062F \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u200C\u0647\u0627")), /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-3xl border border-slate-200 shadow-sm p-6 mt-5"
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex items-center justify-between gap-3"
