@@ -1,0 +1,87 @@
+// پلن دوم: کپی هر پشتیبان در Google Drive خود کاربر (پوشه‌ی «AnbarYar Backups»).
+// دسترسی فقط drive.file است: برنامه فقط فایل‌های ساخته‌ی خودش را می‌بیند و کاربر آن‌ها را مستقیم از Drive دانلود می‌کند.
+// Secretها (خود کاربر در Cloudflare می‌سازد): GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const API = 'https://www.googleapis.com/drive/v3';
+const FOLDER = 'AnbarYar Backups';
+const TOKEN_KEY = 'google:token';
+
+export const driveConfigured = (env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+export const driveAccount = async (env) => env.BACKUPS.get(TOKEN_KEY, 'json');
+const redirectUri = (origin) => origin + '/google/callback';
+
+export async function driveConnectUrl(env, origin) {
+  const state = crypto.randomUUID();
+  await env.BACKUPS.put('google:state:' + state, '1', { expirationTtl: 600 });
+  return 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri(origin), response_type: 'code', scope: SCOPE,
+    access_type: 'offline', prompt: 'consent select_account', state,
+  });
+}
+
+const tokenRequest = async (env, params) => {
+  const res = await fetch('https://oauth2.googleapis.com/token', { method: 'POST',
+    body: new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, ...params }) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error === 'invalid_grant' ? 'اتصال Google منقضی شده؛ دوباره وصل کنید' : 'google token: ' + (data.error || res.status));
+  return data;
+};
+const call = async (token, url, init = {}) => {
+  const res = await fetch(url, { ...init, headers: { Authorization: 'Bearer ' + token, ...init.headers } });
+  if (!res.ok) throw new Error('drive ' + res.status);
+  return res;
+};
+
+// state فقط از فرمِ تأییدشده با کلید دانلود ساخته می‌شود و یک‌بارمصرف است.
+export async function driveCallback(env, url) {
+  const state = url.searchParams.get('state') || '';
+  const code = url.searchParams.get('code');
+  if (!code || !state || !(await env.BACKUPS.get('google:state:' + state))) throw new Error('درخواست اتصال نامعتبر یا منقضی است');
+  await env.BACKUPS.delete('google:state:' + state);
+  const data = await tokenRequest(env, { code, grant_type: 'authorization_code', redirect_uri: redirectUri(url.origin) });
+  if (!data.refresh_token || !String(data.scope).includes(SCOPE)) throw new Error('دسترسی Drive داده نشد؛ دوباره وصل کنید و تیک دسترسی را بزنید');
+  const about = await (await call(data.access_token, API + '/about?fields=user(emailAddress)')).json();
+  await env.BACKUPS.put(TOKEN_KEY, JSON.stringify({ refresh: data.refresh_token, email: about.user?.emailAddress || '' }));
+}
+
+export const driveName = (isoDay) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' })
+    .formatToParts(new Date(isoDay + 'T12:00:00Z')).map((x) => [x.type, x.value]));
+  return `AnbarYar-${p.year}-${p.month}-${p.day}.aybackup.json.gz`;
+};
+
+// نگه می‌دارد: ۳۰ نسخه‌ی آخر + اولین نسخه‌ی هر ماه شمسی برای ۱۲ ماه آخر. خروجی: فایل‌های قابل حذف.
+export function driveSurplus(files) {
+  const mine = files.filter((f) => /^AnbarYar-\d{4}-\d\d-\d\d\.aybackup\.json\.gz$/.test(f.name)).sort((a, b) => b.name.localeCompare(a.name));
+  const monthly = new Map();
+  for (const f of mine) monthly.set(f.name.slice(0, 16), f.id);
+  const keep = new Set([...mine.slice(0, 30).map((f) => f.id), ...[...monthly.values()].slice(0, 12)]);
+  return mine.filter((f) => !keep.has(f.id));
+}
+
+const list = async (token, q) => (await (await call(token, API + '/files?' + new URLSearchParams({ q, fields: 'files(id,name)', pageSize: '200', orderBy: 'name desc' }))).json()).files;
+
+// آخرین کپی روزانه‌ی KV را (اگر هنوز در Drive نیست) آپلود می‌کند.
+export async function driveSync(env, owner, today) {
+  const account = await driveAccount(env);
+  if (!driveConfigured(env) || !account) return null;
+  // کلید امروز مستقیم خوانده می‌شود چون list در KV ممکن است چند ثانیه عقب باشد.
+  let newest = `daily/${owner}/${today}`;
+  if (!(await env.BACKUPS.get(newest, 'arrayBuffer'))) newest = (await env.BACKUPS.list({ prefix: `daily/${owner}/` })).keys.map((k) => k.name).sort().pop();
+  if (!newest) throw new Error('no daily copy');
+  const name = driveName(newest.split('/')[2]);
+  const { access_token: token } = await tokenRequest(env, { refresh_token: account.refresh, grant_type: 'refresh_token' });
+  let folder = (await list(token, `name='${FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`))[0]?.id;
+  if (!folder) folder = (await (await call(token, API + '/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: FOLDER, mimeType: 'application/vnd.google-apps.folder' }) })).json()).id;
+  const inFolder = `'${folder}' in parents and trashed=false`;
+  const uploaded = !(await list(token, inFolder)).some((f) => f.name === name);
+  if (uploaded) {
+    const body = await env.BACKUPS.get(newest, 'arrayBuffer');
+    const start = await call(token, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, parents: [folder], mimeType: 'application/gzip' }) });
+    await call(token, start.headers.get('Location'), { method: 'PUT', body });
+    // حذف قدیمی‌ها فقط بعد از آپلود موفق
+    for (const f of driveSurplus(await list(token, inFolder)).slice(0, 10)) await call(token, `${API}/files/${f.id}`, { method: 'DELETE' });
+  }
+  return { name, uploaded };
+}

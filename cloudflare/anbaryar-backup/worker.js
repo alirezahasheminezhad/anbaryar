@@ -1,6 +1,8 @@
 // پشتیبان شبانه‌ی انبار یار (نسخه‌ی دوم، مستقل از Supabase).
 // Bindings: KV «BACKUPS»، متغیر EXPORT_URL، Secret «EXPORT_TOKEN» (خودکار) و «DOWNLOAD_KEY» (خود کاربر، حداقل ۱۶ کاراکتر).
 // Cron: «30 22,23 * * *» (۰۲:۰۰ تهران؛ اجرای دوم فقط اگر اولی ناموفق بوده کاری می‌کند).
+import { driveAccount, driveCallback, driveConfigured, driveConnectUrl, driveSync } from './drive.js';
+
 const DAY = 86400;
 const day = () => new Date(Date.now() + 3.5 * 3600 * 1000).toISOString().slice(0, 10); // تاریخ تهران
 const shamsi = (iso) => new Date(iso).toLocaleString('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', dateStyle: 'medium', timeStyle: 'short' });
@@ -33,6 +35,11 @@ export async function runBackup(env) {
         results.push({ owner, ok: true, shrank, locked: metadata.locked, size: metadata.size });
       } catch (e) { results.push({ owner, ok: false, error: String(e.message || e) }); }
     }
+    // فقط حساب اول (قدیمی‌ترین = مالک) به Drive می‌رود؛ شکست آن کپی Cloudflare را خراب نمی‌کند.
+    try {
+      const drive = await driveSync(env, owners[0], today);
+      if (drive) results.push({ drive: drive.name, ok: true, skipped: !drive.uploaded });
+    } catch (e) { results.push({ drive: true, ok: false, error: 'Google Drive: ' + String(e.message || e) }); }
   } catch (e) { results.push({ ok: false, error: String(e.message || e) }); }
   const ok = results.every((r) => r.ok);
   if (!(ok && results.every((r) => r.skipped))) await env.BACKUPS.put('status', JSON.stringify({ at: new Date().toISOString(), ok, results }));
@@ -49,11 +56,19 @@ const loginForm = (message = '') => `<form method="post"><label>کلید دان�
 export default {
   async scheduled(_event, env, ctx) { ctx.waitUntil(runBackup(env)); },
   async fetch(request, env) {
+    const url = new URL(request.url);
     if (!env.DOWNLOAD_KEY || env.DOWNLOAD_KEY.length < 16) return page('<div class="card">کلید دانلود هنوز تنظیم نشده است. در Cloudflare یک Secret به نام <b dir="ltr">DOWNLOAD_KEY</b> با حداقل ۱۶ کاراکتر بسازید.</div>', 503);
+    if (url.pathname === '/google/callback') {
+      try { await driveCallback(env, url); } catch (e) { return page(`<div class="card">❌ اتصال انجام نشد: ${esc(e.message)}</div>`, 400); }
+      return page('<div class="card">✅ Google Drive وصل شد. <a href="/">برگشت</a>، کلید را وارد کنید و «اجرای پشتیبان‌گیری» را بزنید.</div>');
+    }
     if (request.method !== 'POST') return page(loginForm());
     const form = await request.formData();
     const key = String(form.get('key') || '');
     if (await sha(key) !== await sha(env.DOWNLOAD_KEY)) return page(loginForm('کلید نادرست است.'), 401);
+    const action = String(form.get('action') || '');
+    if (action === 'google' && driveConfigured(env)) return Response.redirect(await driveConnectUrl(env, url.origin), 303);
+    if (action === 'run') await runBackup(env).catch(() => {}); // نتیجه در «آخرین اجرا» نمایش داده می‌شود
     const file = String(form.get('file') || '');
     if (file) {
       const body = /^(daily|monthly|latest)\//.test(file) ? await env.BACKUPS.get(file, 'arrayBuffer') : null;
@@ -63,7 +78,13 @@ export default {
     }
     const status = await env.BACKUPS.get('status', 'json');
     const names = { latest: 'آخرین نسخه‌ی سالم', daily: 'روزانه', monthly: 'ماهانه' };
-    let html = `<div class="card">آخرین اجرا: ${status ? `${shamsi(status.at)} — ${status.ok ? '✅ موفق' : '❌ ناموفق'}` : 'هنوز اجرا نشده'}</div>`;
+    const errors = (status?.results || []).map((r) => r.error).filter(Boolean).join('، ');
+    const button = (name, label) => `<form method="post"><input type="hidden" name="key" value="${esc(key)}"><input type="hidden" name="action" value="${name}"><button>${label}</button></form>`;
+    let html = `<div class="card">آخرین اجرا: ${status ? `${shamsi(status.at)} — ${status.ok ? '✅ موفق' : '❌ ناموفق: ' + esc(errors)}` : 'هنوز اجرا نشده'}</div>`;
+    html += button('run', 'اجرای پشتیبان‌گیری');
+    const google = await driveAccount(env);
+    if (!driveConfigured(env)) html += '<div class="card">Google Drive: هنوز تنظیم نشده (Secretهای <b dir="ltr">GOOGLE_CLIENT_ID</b> و <b dir="ltr">GOOGLE_CLIENT_SECRET</b>).</div>';
+    else html += `<div class="card">Google Drive: ${google ? '✅ وصل به <b dir="ltr">' + esc(google.email) + '</b>' : 'وصل نیست'}</div>` + button('google', google ? 'اتصال دوباره‌ی Google Drive' : 'اتصال Google Drive');
     for (const kind of ['latest', 'daily', 'monthly']) {
       const keys = (await env.BACKUPS.list({ prefix: kind + '/' })).keys.reverse();
       for (const k of keys) html += `<form method="post"><input type="hidden" name="key" value="${esc(key)}"><input type="hidden" name="file" value="${esc(k.name)}"><b>${names[kind]}</b> — حساب ${esc(k.name.split('/')[1].slice(0, 8))}<br>داده‌ی ${k.metadata?.dataAt ? shamsi(k.metadata.dataAt) : '؟'} · ${((k.metadata?.size || 0) / 1048576).toFixed(2)} مگابایت · ${k.metadata?.locked ? '🔒 رمزدار' : 'بدون رمز'}<br><button>دانلود</button></form>`;

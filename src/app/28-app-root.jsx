@@ -1587,10 +1587,12 @@
             const handleSystemRestore = (e) => {
                 const file = e.target.files?.[0];
                 if(!file) return;
-                const reader = new FileReader();
-                reader.onload = async (evt) => {
+                const run = async () => {
                     try {
-                        let parsed = JSON.parse(evt.target?.result || 'null');
+                        // فایل‌های .gz (مثل نسخه‌ی Google Drive) هم مستقیم باز می‌شوند
+                        const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+                        const stream = head[0] === 0x1f && head[1] === 0x8b ? file.stream().pipeThrough(new DecompressionStream('gzip')) : file.stream();
+                        let parsed = JSON.parse(await new Response(stream).text() || 'null');
                         if (parsed?.format === AY_LOCKED_FORMAT) {
                             parsed = await askBackupPassword(parsed);
                             if (!parsed) return;
@@ -1681,8 +1683,7 @@
                         e.target.value = '';
                     }
                 };
-                reader.onerror = () => { e.target.value = ''; toast.show('✕ خواندن فایل بکاپ انجام نشد.'); };
-                reader.readAsText(file);
+                run();
             };
 
             const [warehouseFilter, setWarehouseFilter] = useState('');
@@ -1875,14 +1876,14 @@
                                 <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6">
                                     <div className="flex items-center gap-3"><div className="bg-indigo-100 text-indigo-600 p-3 rounded-2xl"><Save size={22}/></div><div><h2 className="text-xl font-black text-slate-800">پشتیبان‌گیری کلی</h2><p className="text-xs text-slate-400 mt-1">تمام اطلاعات، تنظیمات و داده‌های ابزارهای داخلی در یک فایل ذخیره می‌شوند.</p></div></div>
                                     <div className="grid md:grid-cols-2 gap-3 mt-5"><div className="rounded-2xl bg-slate-50 border border-slate-100 p-4 text-xs text-slate-600 leading-6"><b>شامل:</b> کالاها، فاکتورها، خرید، بار در راه، امانی، پردازش، یادداشت‌ها، تنظیمات و داده‌های ابزارهای داخلی.</div><div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-4 text-xs text-emerald-700 leading-6"><b>امنیت:</b> کلید ورود موقت ۳۰ دقیقه‌ای در Backup ذخیره نمی‌شود.</div></div>
-                                    <div className="flex flex-wrap gap-3 mt-5"><button onClick={()=>handleCloudUpload(false)} disabled={cloudBusy} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-5 py-3 rounded-full text-sm font-black transition"><Save size={18}/>{cloudBusy?'در حال انجام...':'ذخیره در فضای ابری'}</button><button onClick={refreshCloudBackups} disabled={cloudBusy} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-3 rounded-full text-sm font-black transition"><Upload size={18}/>دریافت فهرست ابری</button><button onClick={handleSystemBackup} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-full text-sm font-black transition"><Save size={18}/> ساخت پشتیبان کامل</button><label className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 px-5 py-3 rounded-full text-sm font-black cursor-pointer hover:bg-slate-50 transition"><Upload size={18}/> بازیابی<input type="file" accept=".json,.aybackup" className="hidden" onChange={handleSystemRestore}/></label></div>
+                                    <div className="flex flex-wrap gap-3 mt-5"><button onClick={()=>handleCloudUpload(false)} disabled={cloudBusy} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-5 py-3 rounded-full text-sm font-black transition"><Save size={18}/>{cloudBusy?'در حال انجام...':'ذخیره در فضای ابری'}</button><button onClick={refreshCloudBackups} disabled={cloudBusy} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-3 rounded-full text-sm font-black transition"><Upload size={18}/>دریافت فهرست ابری</button><button onClick={handleSystemBackup} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-full text-sm font-black transition"><Save size={18}/> ساخت پشتیبان کامل</button><label className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 px-5 py-3 rounded-full text-sm font-black cursor-pointer hover:bg-slate-50 transition"><Upload size={18}/> بازیابی<input type="file" accept=".json,.aybackup,.gz" className="hidden" onChange={handleSystemRestore}/></label></div>
                                 </div>
 
                                 <BackupLockCard lock={appSettings.backupLock} onChange={handleBackupLockChange}/>
 
                                 <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 mt-5">
                                     <h3 className="text-lg font-black text-slate-800">نسخه‌ی دوم در Cloudflare</h3>
-                                    <p className="mt-2 text-xs text-slate-500 leading-6">هر شب ساعت ۲ بامداد (تهران) آخرین داده‌ی همگام‌شده کپی می‌شود: ۳۵ نسخه‌ی روزانه و حدود ۱۳ نسخه‌ی ماهانه. اگر رمز بکاپ فعال باشد قفل‌شده است. دانلود با «کلید دانلود» خودت انجام می‌شود و فایل با دکمه‌ی «بازیابی» برمی‌گردد.</p>
+                                    <p className="mt-2 text-xs text-slate-500 leading-6">هر شب ساعت ۲ بامداد (تهران) آخرین داده‌ی همگام‌شده کپی می‌شود: ۳۵ نسخه‌ی روزانه و حدود ۱۳ نسخه‌ی ماهانه. اگر رمز بکاپ فعال باشد قفل‌شده است. دانلود با «کلید دانلود» خودت انجام می‌شود و فایل با دکمه‌ی «بازیابی» برمی‌گردد. در همان صفحه می‌توانی Google Drive را وصل کنی تا هر نسخه در پوشه‌ی «AnbarYar Backups» درایو خودت هم ذخیره شود.</p>
                                     <a href="https://anbaryar-backup.ezaccess14ea188.workers.dev/" target="_blank" rel="noopener noreferrer" className="inline-block mt-3 rounded-full bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white">صفحه‌ی دانلود پشتیبان‌ها</a>
                                 </div>
 
