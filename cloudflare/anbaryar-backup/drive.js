@@ -44,6 +44,8 @@ export async function driveCallback(env, url) {
   await env.BACKUPS.put(TOKEN_KEY, JSON.stringify({ refresh: data.refresh_token, email: about.user?.emailAddress || '' }));
 }
 
+export const sha256 = async (body) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', body))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
 export const driveName = (isoDay) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' })
     .formatToParts(new Date(isoDay + 'T12:00:00Z')).map((x) => [x.type, x.value]));
@@ -59,29 +61,64 @@ export function driveSurplus(files) {
   return mine.filter((f) => !keep.has(f.id));
 }
 
-const list = async (token, q) => (await (await call(token, API + '/files?' + new URLSearchParams({ q, fields: 'files(id,name)', pageSize: '200', orderBy: 'name desc' }))).json()).files;
+const list = async (token, q) => (await (await call(token, API + '/files?' + new URLSearchParams({ q, fields: 'files(id,name,size,sha256Checksum)', pageSize: '200', orderBy: 'name desc' }))).json()).files;
 
-// آخرین کپی روزانه‌ی KV را (اگر هنوز در Drive نیست) آپلود می‌کند.
-export async function driveSync(env, owner, today) {
+const accessToken = async (env, account) => (await tokenRequest(env, { refresh_token: account.refresh, grant_type: 'refresh_token' })).access_token;
+const findFolder = async (token) => (await list(token, `name='${FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`))[0]?.id;
+const inFolder = (folder) => `'${folder}' in parents and trashed=false`;
+
+// آخرین کپی روزانه را آپلود می‌کند؛ اگر فایل همان روز هست ولی محتوایش فرق دارد، جایگزینش می‌کند.
+export async function driveSync(env, owner, today, { fresh, step = () => {} } = {}) {
   const account = await driveAccount(env);
   if (!driveConfigured(env) || !account) return null;
-  // کلید امروز مستقیم خوانده می‌شود چون list در KV ممکن است چند ثانیه عقب باشد.
-  let newest = `daily/${owner}/${today}`;
-  if (!(await env.BACKUPS.get(newest, 'arrayBuffer'))) newest = (await env.BACKUPS.list({ prefix: `daily/${owner}/` })).keys.map((k) => k.name).sort().pop();
-  if (!newest) throw new Error('no daily copy');
-  const name = driveName(newest.split('/')[2]);
-  const { access_token: token } = await tokenRequest(env, { refresh_token: account.refresh, grant_type: 'refresh_token' });
-  let folder = (await list(token, `name='${FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`))[0]?.id;
+  let date = fresh?.day, body = fresh?.body;
+  if (!body) {
+    // کلید امروز مستقیم خوانده می‌شود چون list در KV ممکن است چند ثانیه عقب باشد.
+    let newest = `daily/${owner}/${today}`;
+    body = await env.BACKUPS.get(newest, 'arrayBuffer');
+    if (!body) {
+      newest = (await env.BACKUPS.list({ prefix: `daily/${owner}/` })).keys.map((k) => k.name).sort().pop();
+      body = newest && await env.BACKUPS.get(newest, 'arrayBuffer');
+    }
+    if (!body) throw new Error('no daily copy');
+    date = newest.split('/')[2];
+  }
+  const name = driveName(date);
+  step(60, 'اتصال به Google Drive');
+  const token = await accessToken(env, account);
+  let folder = await findFolder(token);
   if (!folder) folder = (await (await call(token, API + '/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: FOLDER, mimeType: 'application/vnd.google-apps.folder' }) })).json()).id;
-  const inFolder = `'${folder}' in parents and trashed=false`;
-  const uploaded = !(await list(token, inFolder)).some((f) => f.name === name);
+  const existing = (await list(token, inFolder(folder))).find((f) => f.name === name);
+  const uploaded = !existing || (!!existing.sha256Checksum && existing.sha256Checksum !== await sha256(body));
   if (uploaded) {
-    const body = await env.BACKUPS.get(newest, 'arrayBuffer');
-    const start = await call(token, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, parents: [folder], mimeType: 'application/gzip' }) });
+    step(70, 'آپلود در Google Drive');
+    const start = await call(token, `https://www.googleapis.com/upload/drive/v3/files${existing ? '/' + existing.id : ''}?uploadType=resumable`, {
+      method: existing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(existing ? {} : { name, parents: [folder], mimeType: 'application/gzip' }) });
     await call(token, start.headers.get('Location'), { method: 'PUT', body });
+    step(90, 'مرتب‌سازی نسخه‌های قدیمی');
     // حذف قدیمی‌ها فقط بعد از آپلود موفق
-    for (const f of driveSurplus(await list(token, inFolder)).slice(0, 10)) await call(token, `${API}/files/${f.id}`, { method: 'DELETE' });
+    for (const f of driveSurplus(await list(token, inFolder(folder))).slice(0, 10)) await call(token, `${API}/files/${f.id}`, { method: 'DELETE' });
   }
   return { name, uploaded };
+}
+
+// وضعیت برای صفحه: فضای حساب و فهرست فایل‌ها با نتیجه‌ی مقایسه‌ی اثر انگشت با نسخه‌های Cloudflare.
+export async function driveStatus(env, copies) {
+  if (!driveConfigured(env)) return { configured: false };
+  const account = await driveAccount(env);
+  if (!account) return { configured: true, connected: false };
+  const out = { configured: true, connected: true, email: account.email, files: [] };
+  try {
+    const token = await accessToken(env, account);
+    const { storageQuota: q = {} } = await (await call(token, API + '/about?fields=storageQuota')).json();
+    out.quota = { used: Number(q.usage || 0), limit: Number(q.limit || 0) };
+    const folder = await findFolder(token);
+    for (const f of folder ? await list(token, inFolder(folder)) : []) {
+      const twin = copies.find((c) => c.sha && c.sha === f.sha256Checksum);
+      const sameDay = copies.some((c) => c.kind === 'daily' && c.date && driveName(c.date) === f.name);
+      out.files.push({ name: f.name, size: Number(f.size || 0), sha: f.sha256Checksum || '', match: twin ? 'same' : sameDay && f.sha256Checksum ? 'different' : 'only' });
+    }
+  } catch (e) { out.error = String(e.message || e); }
+  return out;
 }

@@ -1,7 +1,8 @@
 // پشتیبان شبانه‌ی انبار یار (نسخه‌ی دوم، مستقل از Supabase).
 // Bindings: KV «BACKUPS»، متغیر EXPORT_URL، Secret «EXPORT_TOKEN» (خودکار) و «DOWNLOAD_KEY» (خود کاربر، حداقل ۱۶ کاراکتر).
 // Cron: «30 22,23 * * *» (۰۲:۰۰ تهران؛ اجرای دوم فقط اگر اولی ناموفق بوده کاری می‌کند).
-import { driveAccount, driveCallback, driveConfigured, driveConnectUrl, driveSync } from './drive.js';
+import { driveAccount, driveCallback, driveConfigured, driveConnectUrl, driveStatus, driveSync, sha256 } from './drive.js';
+import { PAGE } from './ui.js';
 
 const DAY = 86400;
 const day = () => new Date(Date.now() + 3.5 * 3600 * 1000).toISOString().slice(0, 10); // تاریخ تهران
@@ -12,83 +13,108 @@ const exportCall = async (env, query) => {
   return res;
 };
 
-export async function runBackup(env) {
+// force (دکمه‌ی دستی): نسخه‌ی امروز با داده‌ی تازه جایگزین می‌شود. step: گزارش درصد پیشرفت.
+export async function runBackup(env, { force = false, step = () => {} } = {}) {
   const today = day();
   const results = [];
+  let fresh; // نسخه‌ی تازه‌ی حساب اول؛ مستقیم به Drive می‌رود چون KV ممکن است چند ثانیه عقب باشد
   try {
+    step(5, 'اتصال به سرور اصلی');
     const { owners } = await (await exportCall(env, '')).json();
     if (!owners.length) throw new Error('no owners');
-    for (const owner of owners) {
+    for (const [index, owner] of owners.entries()) {
+      const at = (part) => 10 + Math.round(((index + part) / owners.length) * 45);
       try {
         const dailyKey = `daily/${owner}/${today}`;
-        if ((await env.BACKUPS.list({ prefix: dailyKey })).keys.length) { results.push({ owner, ok: true, skipped: true }); continue; }
+        const exists = !!(await env.BACKUPS.list({ prefix: dailyKey })).keys.length;
+        if (exists && !force) { results.push({ owner, ok: true, skipped: true }); continue; }
+        step(at(0), 'دریافت آخرین داده');
         const res = await exportCall(env, '?owner=' + encodeURIComponent(owner));
         const body = await res.arrayBuffer();
-        const metadata = { at: new Date().toISOString(), dataAt: res.headers.get('X-AY-Data-At'), locked: res.headers.get('X-AY-Locked') === '1', size: body.byteLength };
-        await env.BACKUPS.put(dailyKey, body, { expirationTtl: 35 * DAY, metadata });
-        const monthlyKey = `monthly/${owner}/${today.slice(0, 7)}`;
-        if (!(await env.BACKUPS.list({ prefix: monthlyKey })).keys.length) await env.BACKUPS.put(monthlyKey, body, { expirationTtl: 400 * DAY, metadata });
-        // «آخرین سالم» منقضی نمی‌شود و با نسخه‌ای که ناگهان خیلی کوچک شده جایگزین نمی‌شود.
+        const metadata = { at: new Date().toISOString(), dataAt: res.headers.get('X-AY-Data-At'), locked: res.headers.get('X-AY-Locked') === '1', size: body.byteLength, sha: await sha256(body) };
+        // «آخرین سالم» منقضی نمی‌شود؛ نسخه‌ای که ناگهان خیلی کوچک شده نه آن را جایگزین می‌کند نه نسخه‌ی موجود امروز را.
         const old = (await env.BACKUPS.list({ prefix: `latest/${owner}` })).keys[0]?.metadata;
         const shrank = !!old && body.byteLength < old.size * 0.4;
+        if (shrank && exists) { results.push({ owner, ok: false, error: 'داده‌ی تازه خیلی کوچک‌تر از قبل است؛ نسخه‌ی قبلی نگه داشته شد' }); continue; }
+        step(at(0.6), 'ذخیره در Cloudflare');
+        await env.BACKUPS.put(dailyKey, body, { expirationTtl: 35 * DAY, metadata });
+        if (index === 0) fresh = { day: today, body };
+        const monthlyKey = `monthly/${owner}/${today.slice(0, 7)}`;
+        if (!(await env.BACKUPS.list({ prefix: monthlyKey })).keys.length) await env.BACKUPS.put(monthlyKey, body, { expirationTtl: 400 * DAY, metadata });
         if (!shrank) await env.BACKUPS.put(`latest/${owner}`, body, { metadata });
         results.push({ owner, ok: true, shrank, locked: metadata.locked, size: metadata.size });
       } catch (e) { results.push({ owner, ok: false, error: String(e.message || e) }); }
     }
     // فقط حساب اول (قدیمی‌ترین = مالک) به Drive می‌رود؛ شکست آن کپی Cloudflare را خراب نمی‌کند.
     try {
-      const drive = await driveSync(env, owners[0], today);
+      const drive = await driveSync(env, owners[0], today, { fresh, step });
       if (drive) results.push({ drive: drive.name, ok: true, skipped: !drive.uploaded });
     } catch (e) { results.push({ drive: true, ok: false, error: 'Google Drive: ' + String(e.message || e) }); }
   } catch (e) { results.push({ ok: false, error: String(e.message || e) }); }
   const ok = results.every((r) => r.ok);
   if (!(ok && results.every((r) => r.skipped))) await env.BACKUPS.put('status', JSON.stringify({ at: new Date().toISOString(), ok, results }));
   if (!ok) throw new Error('backup failed: ' + results.map((r) => r.error).filter(Boolean).join(', '));
+  step(100, results.every((r) => r.skipped) ? 'نسخه‌ها به‌روز بودند' : 'پشتیبان‌گیری کامل شد');
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const page = (body, status = 200) => new Response(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>پشتیبان انبار یار</title>
-<style>body{font-family:Tahoma,sans-serif;background:#f1f5f9;color:#0f172a;max-width:560px;margin:auto;padding:16px;line-height:2}form,.card{background:#fff;border-radius:16px;padding:12px;margin:10px 0}input,button{font:inherit;padding:8px 14px;border-radius:10px;border:1px solid #cbd5e1;box-sizing:border-box}input{width:100%;margin-bottom:8px}button{background:#1d4ed8;color:#fff;border:0}</style>
-<h2>پشتیبان‌های Cloudflare انبار یار</h2>${body}`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' } });
-const sha = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))).join(',');
-const loginForm = (message = '') => `<form method="post"><label>کلید دانلود<input type="password" name="key" required autocomplete="current-password"></label><button>نمایش پشتیبان‌ها</button><p>${message}</p></form>`;
+const SECURITY = { 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; form-action 'self' https://accounts.google.com; base-uri 'none'; frame-ancestors 'none'" };
+const html = (body, status = 200) => new Response(body, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY } });
+const note = (body, status) => html(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>پشتیبان انبار یار</title><body style="font-family:Tahoma,sans-serif;max-width:520px;margin:40px auto;padding:16px;line-height:2.2">${body}`, status);
+const json = (body, status = 200) => Response.json(body, { status, headers: SECURITY });
+const same = async (a, b) => await sha256(new TextEncoder().encode(a)) === await sha256(new TextEncoder().encode(b));
+
+async function statusData(env) {
+  const status = await env.BACKUPS.get('status', 'json');
+  const copies = [];
+  for (const kind of ['latest', 'daily', 'monthly']) {
+    for (const k of (await env.BACKUPS.list({ prefix: kind + '/' })).keys.reverse()) {
+      const m = k.metadata || {};
+      let sha = m.sha;
+      if (!sha) { const body = await env.BACKUPS.get(k.name, 'arrayBuffer'); sha = body ? await sha256(body) : ''; } // نسخه‌های قبل از 10.36
+      copies.push({ key: k.name, kind, owner: k.name.split('/')[1].slice(0, 8), date: k.name.split('/')[2] || '', size: m.size || 0, locked: !!m.locked, sha,
+        at: m.at ? shamsi(m.at) : '؟', dataAt: m.dataAt ? shamsi(m.dataAt) : '؟' });
+    }
+  }
+  return { now: shamsi(new Date().toISOString()), copies,
+    last: status && { at: shamsi(status.at), ok: status.ok, error: (status.results || []).map((r) => r.error).filter(Boolean).join('، ') },
+    kv: { used: copies.reduce((sum, c) => sum + c.size, 0), limit: 1024 ** 3 }, // سقف رایگان Workers KV
+    drive: await driveStatus(env, copies) };
+}
+
+// اجرای دستی با گزارش زنده: هر خط یک JSON. بستن صفحه کار را قطع نمی‌کند.
+function runStream(env, ctx) {
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter();
+  const send = (o) => { writer.write(new TextEncoder().encode(JSON.stringify(o) + '\n')).catch(() => {}); };
+  const work = runBackup(env, { force: true, step: (percent, text) => send({ percent, text }) })
+    .then(() => send({ done: true, ok: true }), (e) => send({ done: true, ok: false, text: String(e.message || e) }))
+    .then(() => writer.close().catch(() => {}));
+  ctx?.waitUntil(work);
+  return new Response(readable, { headers: { 'Content-Type': 'application/x-ndjson', ...SECURITY } });
+}
 
 export default {
   async scheduled(_event, env, ctx) { ctx.waitUntil(runBackup(env)); },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (!env.DOWNLOAD_KEY || env.DOWNLOAD_KEY.length < 16) return page('<div class="card">کلید دانلود هنوز تنظیم نشده است. در Cloudflare یک Secret به نام <b dir="ltr">DOWNLOAD_KEY</b> با حداقل ۱۶ کاراکتر بسازید.</div>', 503);
+    if (!env.DOWNLOAD_KEY || env.DOWNLOAD_KEY.length < 16) return note('کلید دانلود هنوز تنظیم نشده است. در Cloudflare یک Secret به نام <b dir="ltr">DOWNLOAD_KEY</b> با حداقل ۱۶ کاراکتر بسازید.', 503);
     if (url.pathname === '/google/callback') {
-      try { await driveCallback(env, url); } catch (e) { return page(`<div class="card">❌ اتصال انجام نشد: ${esc(e.message)}</div>`, 400); }
-      return page('<div class="card">✅ Google Drive وصل شد. <a href="/">برگشت</a>، کلید را وارد کنید و «اجرای پشتیبان‌گیری» را بزنید.</div>');
+      try { await driveCallback(env, url); } catch (e) { return note(`❌ اتصال انجام نشد: ${esc(e.message)} <a href="/">برگشت</a>`, 400); }
+      return note('✅ Google Drive وصل شد. <a href="/">برگشت</a>، کلید را وارد کنید و «پشتیبان‌گیری» را بزنید.');
     }
-    if (request.method !== 'POST') return page(loginForm());
+    if (request.method !== 'POST') return html(PAGE);
     const form = await request.formData();
-    const key = String(form.get('key') || '');
-    if (await sha(key) !== await sha(env.DOWNLOAD_KEY)) return page(loginForm('کلید نادرست است.'), 401);
+    if (!await same(String(form.get('key') || ''), env.DOWNLOAD_KEY)) return json({ error: 'کلید نادرست است.' }, 401);
     const action = String(form.get('action') || '');
+    if (action === 'status') return json(await statusData(env));
+    if (action === 'run') return runStream(env, ctx);
     if (action === 'google' && driveConfigured(env)) return Response.redirect(await driveConnectUrl(env, url.origin), 303);
-    if (action === 'run') await runBackup(env).catch(() => {}); // نتیجه در «آخرین اجرا» نمایش داده می‌شود
     const file = String(form.get('file') || '');
-    if (file) {
-      const body = /^(daily|monthly|latest)\//.test(file) ? await env.BACKUPS.get(file, 'arrayBuffer') : null;
-      if (!body) return page('<div class="card">فایل پیدا نشد.</div>', 404);
-      return new Response(body, { encodeBody: 'manual', headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Cache-Control': 'no-store',
-        'Content-Disposition': `attachment; filename="AnbarYar-Cloudflare-${file.replace(/[^\w-]+/g, '-')}.aybackup.json"` } });
-    }
-    const status = await env.BACKUPS.get('status', 'json');
-    const names = { latest: 'آخرین نسخه‌ی سالم', daily: 'روزانه', monthly: 'ماهانه' };
-    const errors = (status?.results || []).map((r) => r.error).filter(Boolean).join('، ');
-    const button = (name, label) => `<form method="post"><input type="hidden" name="key" value="${esc(key)}"><input type="hidden" name="action" value="${name}"><button>${label}</button></form>`;
-    let html = `<div class="card">آخرین اجرا: ${status ? `${shamsi(status.at)} — ${status.ok ? '✅ موفق' : '❌ ناموفق: ' + esc(errors)}` : 'هنوز اجرا نشده'}</div>`;
-    html += button('run', 'اجرای پشتیبان‌گیری');
-    const google = await driveAccount(env);
-    if (!driveConfigured(env)) html += '<div class="card">Google Drive: هنوز تنظیم نشده (Secretهای <b dir="ltr">GOOGLE_CLIENT_ID</b> و <b dir="ltr">GOOGLE_CLIENT_SECRET</b>).</div>';
-    else html += `<div class="card">Google Drive: ${google ? '✅ وصل به <b dir="ltr">' + esc(google.email) + '</b>' : 'وصل نیست'}</div>` + button('google', google ? 'اتصال دوباره‌ی Google Drive' : 'اتصال Google Drive');
-    for (const kind of ['latest', 'daily', 'monthly']) {
-      const keys = (await env.BACKUPS.list({ prefix: kind + '/' })).keys.reverse();
-      for (const k of keys) html += `<form method="post"><input type="hidden" name="key" value="${esc(key)}"><input type="hidden" name="file" value="${esc(k.name)}"><b>${names[kind]}</b> — حساب ${esc(k.name.split('/')[1].slice(0, 8))}<br>داده‌ی ${k.metadata?.dataAt ? shamsi(k.metadata.dataAt) : '؟'} · ${((k.metadata?.size || 0) / 1048576).toFixed(2)} مگابایت · ${k.metadata?.locked ? '🔒 رمزدار' : 'بدون رمز'}<br><button>دانلود</button></form>`;
-    }
-    return page(html);
+    const body = /^(daily|monthly|latest)\//.test(file) ? await env.BACKUPS.get(file, 'arrayBuffer') : null;
+    if (!body) return note('فایل پیدا نشد. <a href="/">برگشت</a>', 404);
+    return new Response(body, { encodeBody: 'manual', headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Cache-Control': 'no-store',
+      'Content-Disposition': `attachment; filename="AnbarYar-Cloudflare-${file.replace(/[^\w-]+/g, '-')}.aybackup.json"` } });
   },
 };

@@ -24,25 +24,35 @@ forget(); fail = true; await assert.rejects(runBackup(env)); assert.equal(JSON.p
 const post = (body) => worker.fetch(new Request('https://w.test/', { method: 'POST', body: new URLSearchParams(body) }), env);
 assert.equal((await post({ key: 'wrong', file: 'latest/u1' })).status, 401);
 assert.equal((await post({ key: env.DOWNLOAD_KEY, file: 'status' })).status, 404);
-assert.equal((await post({ key: env.DOWNLOAD_KEY })).status, 200);
+const st = await (await post({ key: env.DOWNLOAD_KEY, action: 'status' })).json();
+assert(st.copies.length === 2 && st.copies[0].sha.length === 64 && st.kv.used === 2000 && st.drive.configured === false);
+fail = false; size = 1500;
+const lines = async (r) => (await r.text()).trim().split('\n').map((l) => JSON.parse(l));
+await runBackup(env); const run = await lines(await post({ key: env.DOWNLOAD_KEY, action: 'run' }));
+assert(run.at(-1).ok && run.some((m) => m.percent === 100)); assert([...store].find(([k]) => k.startsWith('daily/'))[1].v.byteLength === 1500);
+size = 100; assert.equal((await lines(await post({ key: env.DOWNLOAD_KEY, action: 'run' }))).at(-1).ok, false);
+assert([...store].find(([k]) => k.startsWith('daily/'))[1].v.byteLength === 1500); // داده‌ی کوچک‌شده جایگزین نمی‌شود
 assert.equal((await worker.fetch(new Request('https://w.test/'), { ...env, DOWNLOAD_KEY: 'short' })).status, 503);
 // Google Drive
-const { driveName, driveSurplus } = await import('../cloudflare/anbaryar-backup/drive.js');
+const { driveName, driveSurplus, sha256 } = await import('../cloudflare/anbaryar-backup/drive.js');
 assert.equal(driveName('2026-11-30'), 'AnbarYar-1405-09-09.aybackup.json.gz');
 const days = Array.from({ length: 500 }, (_, i) => ({ id: String(i), name: driveName(new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10)) }));
 const gone = new Set(driveSurplus([...days, { id: 'other', name: 'notes.txt' }]).map((f) => f.id));
 const kept = days.filter((f) => !gone.has(f.id));
 assert(!gone.has('499') && !gone.has('470') && !gone.has('other')); assert(kept.length >= 40 && kept.length <= 42, kept.length);
 
-const drive = []; let grant = true; const calls = [];
+const drive = []; let gsize = 1000; let grant = true; const calls = [];
 globalThis.fetch = async (url, init = {}) => {
   url = String(url); calls.push((init.method || 'GET') + ' ' + url);
   if (url.includes('oauth2.googleapis.com')) return grant ? Response.json({ access_token: 'a', refresh_token: 'r', scope: 'https://www.googleapis.com/auth/drive.file' }) : Response.json({ error: 'invalid_grant' }, { status: 400 });
   if (url.includes('/about')) return Response.json({ user: { emailAddress: 'me@x.test' } });
-  if (url.includes('uploadType=resumable')) { drive.push({ id: 'f' + drive.length, name: JSON.parse(init.body).name }); return new Response(null, { headers: { Location: 'https://up.test/1' } }); }
-  if (url.startsWith('https://up.test')) return new Response('{}');
-  if (url.includes('drive/v3/files')) return init.method === 'POST' ? Response.json({ id: 'dir' }) : Response.json({ files: url.includes('mimeType') ? [] : drive });
-  return url.includes('owner=') ? new Response(new Uint8Array(1000)) : Response.json({ owners: ['u1'] });
+  if (url.includes('uploadType=resumable')) {
+    if (init.method === 'POST') drive.push({ id: 'f' + drive.length, name: JSON.parse(init.body).name });
+    return new Response(null, { headers: { Location: 'https://up.test/1' } });
+  }
+  if (url.startsWith('https://up.test')) { drive[0].sha256Checksum = await sha256(init.body); drive[0].size = String(init.body.byteLength); return new Response('{}'); }
+  if (url.includes('drive/v3/files')) return init.method === 'POST' ? Response.json({ id: 'dir' }) : Response.json({ files: url.includes('mimeType') ? (drive.length ? [{ id: 'dir' }] : []) : drive });
+  return url.includes('owner=') ? new Response(new Uint8Array(gsize)) : Response.json({ owners: ['u1'] });
 };
 store.clear(); BACKUPS.get = async (k, type) => { const v = store.get(k)?.v ?? null; return v && type === 'json' ? JSON.parse(v) : v; }; BACKUPS.delete = async (k) => store.delete(k);
 const genv = { ...env, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'sec' };
@@ -56,6 +66,11 @@ assert.equal((await get('/google/callback?code=c&state=' + state)).status, 200);
 assert.equal((await get('/google/callback?code=c&state=' + state)).status, 400); // یک‌بارمصرف
 assert.equal((await gpost({ key: env.DOWNLOAD_KEY, file: 'google:token' })).status, 404);
 await runBackup(genv); assert.equal(drive.length, 1); await runBackup(genv); assert.equal(drive.length, 1);
+const gstatus = async () => (await (await gpost({ key: env.DOWNLOAD_KEY, action: 'status' })).json()).drive;
+assert.equal((await gstatus()).files[0].match, 'same');
+gsize = 1200; await runBackup(genv, { force: true }); assert.equal(drive.length, 1); assert.equal(drive[0].size, '1200');
+assert(calls.some((c) => c.startsWith('PATCH ') && c.includes('/files/f0?uploadType=resumable')));
+assert.equal((await gstatus()).files[0].match, 'same');
 grant = false; await assert.rejects(runBackup(genv), /Google Drive/); assert(store.has('latest/u1'));
-assert((await (await gpost({ key: env.DOWNLOAD_KEY })).text()).includes('دوباره وصل کنید'));
+assert((await gstatus()).error.includes('دوباره وصل کنید'));
 console.log('offsite + drive OK', typeof pipe);
