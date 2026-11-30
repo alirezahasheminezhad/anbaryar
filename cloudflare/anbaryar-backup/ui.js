@@ -29,11 +29,12 @@ bdi,.ltr{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
 <div id="app" hidden style="display:grid;gap:16px">
  <section class="card"><div class="row"><div><h2>پشتیبان‌گیری</h2><div id="last"></div></div><div><button id="run">پشتیبان‌گیری همین حالا</button> <button id="refresh" class="ghost">تازه‌سازی</button></div></div>
   <div id="progress" hidden><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i id="fill"></i></div><div class="row"><span id="stepText" aria-live="polite"></span><b id="percent"></b></div></div></section>
- <div class="grid"><section class="card"><h2>فضای Cloudflare</h2><div id="kv"></div></section><section class="card"><h2>فضای Google Drive</h2><div id="quota"></div></section></div>
+ <div class="grid"><section class="card"><h2>فضای Supabase</h2><div id="supabase"></div></section><section class="card"><h2>فضای Cloudflare</h2><div id="kv"></div></section><section class="card"><h2>فضای Google Drive</h2><div id="quota"></div></section></div>
  <section class="card"><h2>زمان‌بندی</h2>
   <div class="item"><span>سرور اصلی (Supabase)</span><span class="badge ok">چند ثانیه بعد از هر تغییر، وقتی برنامه آنلاین است</span></div>
   <div class="item"><span>Cloudflare و Google Drive</span><span class="badge">هر شب ۰۲:۰۰ تهران؛ اگر ناموفق بود ۰۳:۰۰</span></div>
-  <div class="item"><span>دکمه‌ی بالا</span><span class="badge">هر وقت بخواهید؛ نسخه‌ی امروز با آخرین داده جایگزین می‌شود</span></div></section>
+  <div class="item"><span>دکمه‌ی بالا</span><span class="badge">هر وقت بخواهید؛ نسخه‌ی امروز با آخرین داده جایگزین می‌شود</span></div>
+  <div class="item"><span>پاک‌سازی خودکار</span><span class="badge">هر کدام از ۸۵٪ پر شد، قدیمی‌ترین‌ها کم‌کم پاک می‌شوند؛ نسخه‌های تازه می‌مانند</span></div></section>
  <section class="card"><h2>نسخه‌های Cloudflare</h2><p class="muted">اثر انگشت یکسان یعنی دو فایل دقیقاً یکی هستند.</p><div id="copies"></div></section>
  <section class="card"><div class="row"><h2>Google Drive</h2><form method="post" id="google"><input type="hidden" name="key"><input type="hidden" name="action" value="google"><button class="ghost" id="googleBtn">اتصال</button></form></div><div id="drive"></div></section>
 </div></main>
@@ -62,6 +63,8 @@ async function load() {
   $('last').replaceChildren(s.last ? el('span', 'badge ' + (s.last.ok ? 'ok' : 'bad'), (s.last.ok ? 'موفق — ' : 'ناموفق — ') + s.last.at) : el('span', 'badge', 'هنوز اجرا نشده'));
   if (s.last && s.last.error) add($('last'), el('div', 'muted', s.last.error));
   add($('last'), el('div', 'muted', 'ساعت فعلی (تهران): ' + s.now));
+  if (s.supabase.error) $('supabase').replaceChildren(el('div', 'muted', 'خوانده نشد: ' + s.supabase.error));
+  else meter($('supabase'), s.supabase.used, s.supabase.limit, fa(s.supabase.files) + ' فایل · سقف رایگان');
   meter($('kv'), s.kv.used, s.kv.limit, fa(s.copies.length) + ' فایل · سقف رایگان');
   const names = { latest: 'آخرین نسخه‌ی سالم', daily: 'روزانه', monthly: 'ماهانه' };
   $('copies').replaceChildren(...s.copies.map((c) => {

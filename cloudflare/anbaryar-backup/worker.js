@@ -1,10 +1,11 @@
 // پشتیبان شبانه‌ی انبار یار (نسخه‌ی دوم، مستقل از Supabase).
 // Bindings: KV «BACKUPS»، متغیر EXPORT_URL، Secret «EXPORT_TOKEN» (خودکار) و «DOWNLOAD_KEY» (خود کاربر، حداقل ۱۶ کاراکتر).
 // Cron: «30 22,23 * * *» (۰۲:۰۰ تهران؛ اجرای دوم فقط اگر اولی ناموفق بوده کاری می‌کند).
-import { driveAccount, driveCallback, driveConfigured, driveConnectUrl, driveStatus, driveSync, sha256 } from './drive.js';
+import { driveAccount, driveCallback, driveConfigured, driveConnectUrl, driveStatus, driveSync, sha256, spaceSurplus } from './drive.js';
 import { PAGE } from './ui.js';
 
 const DAY = 86400;
+const KV_LIMIT = 1024 ** 3; // سقف رایگان Workers KV
 const day = () => new Date(Date.now() + 3.5 * 3600 * 1000).toISOString().slice(0, 10); // تاریخ تهران
 const shamsi = (iso) => new Date(iso).toLocaleString('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', dateStyle: 'medium', timeStyle: 'short' });
 const exportCall = async (env, query) => {
@@ -12,6 +13,23 @@ const exportCall = async (env, query) => {
   if (!res.ok) throw new Error('export ' + res.status);
   return res;
 };
+
+// پاک‌سازی KV وقتی رو به پر شدن است: «آخرین سالم»، ۷ روزانه و ۲ ماهانه‌ی آخر هر حساب دست نمی‌خورند.
+export async function pruneKv(env, limit = KV_LIMIT) {
+  let used = 0;
+  const old = [];
+  for (const [kind, keep] of [['latest', Infinity], ['daily', 7], ['monthly', 2]]) {
+    const seen = {};
+    for (const k of (await env.BACKUPS.list({ prefix: kind + '/' })).keys.sort((a, b) => b.name.localeCompare(a.name))) {
+      const size = k.metadata?.size || 0, owner = k.name.split('/')[1];
+      used += size;
+      if ((seen[owner] = (seen[owner] || 0) + 1) > keep) old.push({ name: k.name, size, at: k.metadata?.at || '' });
+    }
+  }
+  const remove = spaceSurplus(old.sort((a, b) => b.at.localeCompare(a.at)), used, limit, 0);
+  for (const k of remove) await env.BACKUPS.delete(k.name);
+  return remove.length;
+}
 
 // force (دکمه‌ی دستی): نسخه‌ی امروز با داده‌ی تازه جایگزین می‌شود. step: گزارش درصد پیشرفت.
 export async function runBackup(env, { force = false, step = () => {} } = {}) {
@@ -22,6 +40,8 @@ export async function runBackup(env, { force = false, step = () => {} } = {}) {
     step(5, 'اتصال به سرور اصلی');
     const { owners } = await (await exportCall(env, '')).json();
     if (!owners.length) throw new Error('no owners');
+    // شکست پاک‌سازی نباید جلوی پشتیبان‌گیری را بگیرد.
+    try { await pruneKv(env); } catch (e) { results.push({ ok: false, error: 'پاک‌سازی Cloudflare: ' + String(e.message || e) }); }
     for (const [index, owner] of owners.entries()) {
       const at = (part) => 10 + Math.round(((index + part) / owners.length) * 45);
       try {
@@ -50,6 +70,10 @@ export async function runBackup(env, { force = false, step = () => {} } = {}) {
       const drive = await driveSync(env, owners[0], today, { fresh, step });
       if (drive) results.push({ drive: drive.name, ok: true, skipped: !drive.uploaded });
     } catch (e) { results.push({ drive: true, ok: false, error: 'Google Drive: ' + String(e.message || e) }); }
+    try {
+      const { removed } = await (await exportCall(env, '?cleanup=1')).json();
+      results.push({ ok: true, skipped: !removed, removed });
+    } catch (e) { results.push({ ok: false, error: 'پاک‌سازی Supabase: ' + String(e.message || e) }); }
   } catch (e) { results.push({ ok: false, error: String(e.message || e) }); }
   const ok = results.every((r) => r.ok);
   if (!(ok && results.every((r) => r.skipped))) await env.BACKUPS.put('status', JSON.stringify({ at: new Date().toISOString(), ok, results }));
@@ -77,9 +101,11 @@ async function statusData(env) {
         at: m.at ? shamsi(m.at) : '؟', dataAt: m.dataAt ? shamsi(m.dataAt) : '؟' });
     }
   }
-  return { now: shamsi(new Date().toISOString()), copies,
+  let supabase;
+  try { supabase = await (await exportCall(env, '?usage=1')).json(); } catch (e) { supabase = { error: String(e.message || e) }; }
+  return { now: shamsi(new Date().toISOString()), copies, supabase,
     last: status && { at: shamsi(status.at), ok: status.ok, error: (status.results || []).map((r) => r.error).filter(Boolean).join('، ') },
-    kv: { used: copies.reduce((sum, c) => sum + c.size, 0), limit: 1024 ** 3 }, // سقف رایگان Workers KV
+    kv: { used: copies.reduce((sum, c) => sum + c.size, 0), limit: KV_LIMIT },
     drive: await driveStatus(env, copies) };
 }
 

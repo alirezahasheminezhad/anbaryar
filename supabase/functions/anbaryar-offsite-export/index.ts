@@ -2,6 +2,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
 import { pipe, sealSnapshot } from "./seal.js";
+import { LIMIT, spaceSurplus } from "./prune.js";
 
 const TOKEN_SHA256 = "708673800795646507d06c9b628bba9a865ae0b35c584a3ff2de27e9739b32ee";
 const MAX_OWNERS = 3; // shortcut: سقف حساب‌ها برای جا شدن در KV رایگان؛ اگر کاربران بیشتر شدند فهرست مجاز لازم است
@@ -14,7 +15,24 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   if (await sha256(req.headers.get("x-ay-offsite-token") || "") !== TOKEN_SHA256) return json({ error: "Unauthorized" }, 401);
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
-  const owner = new URL(req.url).searchParams.get("owner");
+  const params = new URL(req.url).searchParams;
+  const owner = params.get("owner");
+
+  if (params.has("usage") || params.has("cleanup")) {
+    // shortcut: حداکثر ۱۰۰۰ ردیف؛ با سقف‌های نگه‌داری فعلی هر حساب کمتر از ۵۰ ردیف دارد
+    const { data: files, error: listError } = await admin.from("anbaryar_backup_files")
+      .select("id, owner_id, object_path, size_bytes, is_sync_state").order("created_at", { ascending: false });
+    if (listError || !files) return json({ error: "Could not list files" }, 500);
+    if (params.has("usage")) return json({ used: files.reduce((sum, f) => sum + Number(f.size_bytes), 0), limit: LIMIT, files: files.length });
+    const remove = spaceSurplus(files);
+    if (remove.length) {
+      const { error: removeError } = await admin.storage.from("anbaryar-backups").remove(remove.map((f) => f.object_path));
+      if (removeError) return json({ error: "Could not remove old backups" }, 500);
+      const { error: rowError } = await admin.from("anbaryar_backup_files").delete().eq("is_sync_state", false).in("id", remove.map((f) => f.id));
+      if (rowError) return json({ error: "Could not remove old rows" }, 500);
+    }
+    return json({ removed: remove.length });
+  }
 
   const { data: rows, error } = await admin.from("anbaryar_backup_files")
     .select("owner_id, object_path, created_at").eq("is_sync_state", true).order("created_at", { ascending: false });

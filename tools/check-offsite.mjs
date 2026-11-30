@@ -14,7 +14,7 @@ const BACKUPS = {
   async get(k, type) { const v = store.get(k)?.v ?? null; return v && type === 'json' ? JSON.parse(v) : v; },
 };
 let size = 1000, fail = false;
-globalThis.fetch = async (url) => fail ? new Response('', { status: 500 }) : url.includes('owner=') ? new Response(new Uint8Array(size), { headers: { 'X-AY-Locked': '1' } }) : Response.json({ owners: ['u1'] });
+globalThis.fetch = async (url) => fail ? new Response('', { status: 500 }) : /usage=|cleanup=/.test(url) ? Response.json({ used: 1, limit: 2, files: 1, removed: 0 }) : url.includes('owner=') ? new Response(new Uint8Array(size), { headers: { 'X-AY-Locked': '1' } }) : Response.json({ owners: ['u1'] });
 const env = { BACKUPS, EXPORT_URL: 'https://x.test/f', EXPORT_TOKEN: 't', DOWNLOAD_KEY: 'k'.repeat(16) };
 await runBackup(env);
 assert.equal(store.size, 4); // daily, monthly, latest, status
@@ -52,6 +52,7 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (url.startsWith('https://up.test')) { drive[0].sha256Checksum = await sha256(init.body); drive[0].size = String(init.body.byteLength); return new Response('{}'); }
   if (url.includes('drive/v3/files')) return init.method === 'POST' ? Response.json({ id: 'dir' }) : Response.json({ files: url.includes('mimeType') ? (drive.length ? [{ id: 'dir' }] : []) : drive });
+  if (url.includes('usage=') || url.includes('cleanup=')) return Response.json({ used: 1, limit: 2, files: 1, removed: 0 });
   return url.includes('owner=') ? new Response(new Uint8Array(gsize)) : Response.json({ owners: ['u1'] });
 };
 store.clear(); BACKUPS.get = async (k, type) => { const v = store.get(k)?.v ?? null; return v && type === 'json' ? JSON.parse(v) : v; }; BACKUPS.delete = async (k) => store.delete(k);
@@ -73,4 +74,18 @@ assert(calls.some((c) => c.startsWith('PATCH ') && c.includes('/files/f0?uploadT
 assert.equal((await gstatus()).files[0].match, 'same');
 grant = false; await assert.rejects(runBackup(genv), /Google Drive/); assert(store.has('latest/u1'));
 assert((await gstatus()).error.includes('دوباره وصل کنید'));
+// پاک‌سازی بر اساس فضا
+const { spaceSurplus: sbSurplus } = await import('../supabase/functions/anbaryar-offsite-export/prune.js');
+const rows = Array.from({ length: 20 }, (_, i) => ({ id: i, owner_id: 'u', size_bytes: 50, is_sync_state: i === 19 }));
+assert.equal(sbSurplus(rows, 2000).length, 0); // ۵۰٪
+assert.deepEqual(sbSurplus(rows, 1100).map((f) => f.id), [18, 17, 16]); // قدیمی‌ترین‌ها، تا زیر ۸۰٪، بدون رکورد همگام‌سازی
+assert.equal(sbSurplus(rows, 100).length, 5); assert.equal(sbSurplus(rows.slice(0, 5), 100).length, 0);
+const { spaceSurplus } = await import('../cloudflare/anbaryar-backup/drive.js');
+const fs10 = Array.from({ length: 10 }, (_, i) => ({ id: i, size: 10 }));
+assert.deepEqual(spaceSurplus(fs10, 90, 100, 7, 3).map((f) => f.id), [9]); assert.equal(spaceSurplus(fs10, 99, 100, 7, 9).length, 2); assert.equal(spaceSurplus(fs10.slice(0, 7), 100, 100, 7).length, 0);
+const { pruneKv } = await import('../cloudflare/anbaryar-backup/worker.js');
+store.clear(); const put = (k, at) => store.set(k, { v: 1, o: { metadata: { size: 10, at } } });
+put('latest/u', '9'); for (let i = 10; i < 22; i++) put('daily/u/' + i, String(i)); for (let i = 1; i < 5; i++) put('monthly/u/' + i, '0' + i);
+assert.equal(await pruneKv(env, 1000), 0); assert.equal(await pruneKv(env, 100), 5);
+assert(store.has('latest/u') && store.has('daily/u/21') && store.has('daily/u/15') && !store.has('monthly/u/1') && !store.has('daily/u/10') && store.has('monthly/u/3'));
 console.log('offsite + drive OK', typeof pipe);

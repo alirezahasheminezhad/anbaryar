@@ -61,6 +61,20 @@ export function driveSurplus(files) {
   return mine.filter((f) => !keep.has(f.id));
 }
 
+// از ۸۵٪ سقف، از قدیمی‌ترین‌ها کم‌کم پاک می‌شود تا زیر ۸۰٪؛ keep نسخه‌ی تازه همیشه می‌ماند.
+export function spaceSurplus(newestFirst, used, limit, keep, max = 5) {
+  const out = [];
+  if (!limit || used < limit * 0.85) return out;
+  for (let i = newestFirst.length - 1; i >= keep && out.length < max && used > limit * 0.8; i--) {
+    out.push(newestFirst[i]); used -= Number(newestFirst[i].size || 0);
+  }
+  return out;
+}
+
+const quota = async (token) => {
+  const { storageQuota: q = {} } = await (await call(token, API + '/about?fields=storageQuota')).json();
+  return { used: Number(q.usage || 0), limit: Number(q.limit || 0) };
+};
 const list = async (token, q) => (await (await call(token, API + '/files?' + new URLSearchParams({ q, fields: 'files(id,name,size,sha256Checksum)', pageSize: '200', orderBy: 'name desc' }))).json()).files;
 
 const accessToken = async (env, account) => (await tokenRequest(env, { refresh_token: account.refresh, grant_type: 'refresh_token' })).access_token;
@@ -91,6 +105,10 @@ export async function driveSync(env, owner, today, { fresh, step = () => {} } = 
   const existing = (await list(token, inFolder(folder))).find((f) => f.name === name);
   const uploaded = !existing || (!!existing.sha256Checksum && existing.sha256Checksum !== await sha256(body));
   if (uploaded) {
+    // اگر حساب گوگل رو به پر شدن است، پیش از آپلود جا باز می‌شود؛ فقط از فایل‌های خود برنامه و با حفظ ۷ نسخه‌ی آخر.
+    const { used, limit } = await quota(token);
+    const mine = (await list(token, inFolder(folder))).filter((f) => /^AnbarYar-\d{4}-\d\d-\d\d\./.test(f.name)).sort((a, b) => b.name.localeCompare(a.name));
+    for (const f of spaceSurplus(mine, used, limit, 7, 3)) await call(token, `${API}/files/${f.id}`, { method: 'DELETE' });
     step(70, 'آپلود در Google Drive');
     const start = await call(token, `https://www.googleapis.com/upload/drive/v3/files${existing ? '/' + existing.id : ''}?uploadType=resumable`, {
       method: existing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
@@ -111,8 +129,7 @@ export async function driveStatus(env, copies) {
   const out = { configured: true, connected: true, email: account.email, files: [] };
   try {
     const token = await accessToken(env, account);
-    const { storageQuota: q = {} } = await (await call(token, API + '/about?fields=storageQuota')).json();
-    out.quota = { used: Number(q.usage || 0), limit: Number(q.limit || 0) };
+    out.quota = await quota(token);
     const folder = await findFolder(token);
     for (const f of folder ? await list(token, inFolder(folder)) : []) {
       const twin = copies.find((c) => c.sha && c.sha === f.sha256Checksum);
