@@ -11,10 +11,10 @@
             const [customerError, setCustomerError] = useState(false);
             const customerRef = useRef(null);
             const [showCustomerSuggestions, setShowCustomerSuggestions] = useState(false);
-            const [date, setDate] = useState(initialData?.date || new Date().toLocaleDateString('fa-IR'));
+            const [date, setDate] = useState(initialData?.date || faDate(new Date()));
             // مقدار اولیه‌ی تاریخ (هنگام باز شدن فرم) — برای تشخیص اینکه کاربر همین حالا/همین جلسه واقعاً تاریخ را
             // دستی عوض کرده یا نه (نه اینکه صرفاً یک فاکتور قدیمی را بدون تغییر تاریخ ویرایش می‌کند).
-            const initialDateRef = useRef(initialData?.date || new Date().toLocaleDateString('fa-IR'));
+            const initialDateRef = useRef(initialData?.date || faDate(new Date()));
             const [description, setDescription] = useState(initialData?.description || '');
             const [search, setSearch] = useState('');
             const [showSearchDropdown, setShowSearchDropdown] = useState(false);
@@ -387,7 +387,7 @@
             const finalizeCore = (confirmed, isPending, ov) => {
                 if (!confirmed) return setShowConfirm(false);
                 const changeLogs = isEditMode
-                    ? [...(initialData.changeLogs || []), { changedAt: new Date().toLocaleString('fa-IR'), reason: changeReason.trim() }]
+                    ? [...(initialData.changeLogs || []), { changedAt: faDateTime(new Date()), reason: changeReason.trim() }]
                     : (initialData?.changeLogs || []);
                 const loadingCostAmount = includeLoadingCostChoice ? getLoadingCostAmount() : 0;
                 // Base Date مرکزی این فاکتور: اگر تاریخ فاکتور دستی و متفاوت از امروزِ واقعی است (و کاربر تاییدش کرده)،
@@ -477,7 +477,7 @@
                                 <div className="flex flex-col items-stretch">
                                     <label className="block text-[11px] font-bold text-slate-500 mb-1">تاریخ فاکتور</label>
                                     <input className={`w-full h-9 px-4 rounded-2xl border text-sm font-bold text-center tabular-nums outline-none transition focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 ${dateIsManualNonToday ? 'border-amber-400 bg-amber-50' : 'border-slate-200 bg-slate-50/70'}`} placeholder="تاریخ" value={date} onChange={e => setDate(e.target.value)} onBlur={e => setDate(normalizeInvoiceDateStr(e.target.value))} title="فرمت: سال/ماه/روز — نیازی به صفر ابتدایی یا ارقام فارسی نیست، خودکار یکدست می‌شود" />
-                                    {dateIsManualNonToday && <div className="text-[10px] text-amber-600 font-bold mt-1.5 flex items-center gap-1.5">تاریخ دستی (غیر از امروز) <button type="button" onClick={() => setDate(new Date().toLocaleDateString('fa-IR'))} className="text-indigo-600 underline hover:text-indigo-800">بازگشت به امروز</button></div>}
+                                    {dateIsManualNonToday && <div className="text-[10px] text-amber-600 font-bold mt-1.5 flex items-center gap-1.5">تاریخ دستی (غیر از امروز) <button type="button" onClick={() => setDate(faDate(new Date()))} className="text-indigo-600 underline hover:text-indigo-800">بازگشت به امروز</button></div>}
                                     {!dateChangedThisSession && isJalaliDateStrDifferentFromToday(date) && initialData?.dateManuallySet && <div className="text-[10px] text-amber-500 font-bold mt-1.5">قبلاً به‌صورت دستی ثبت شده</div>}
                                 </div>
                             </div>

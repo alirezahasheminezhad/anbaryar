@@ -101,7 +101,7 @@
                     a.download = 'anbar-yar-offline.html';
                     a.click();
                     setTimeout(() => URL.revokeObjectURL(url), 2000);
-                    setResult({ size: out.size, count: out.count, at: new Date().toLocaleString('fa-IR') });
+                    setResult({ size: out.size, count: out.count, at: faDateTime(new Date()) });
                     log('✓ نسخه‌ی آفلاین ساخته و دانلود شد.');
                 } catch (e) {
                     setError(e.message || String(e));

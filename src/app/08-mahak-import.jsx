@@ -552,7 +552,7 @@ const conversionErrors = rows.filter(r => {
                                         </select>
                                     </div>
                                 )}
-                                {settings?.mahakLastSync && <div className="mt-6 text-xs text-slate-400">آخرین Sync: {new Date(settings.mahakLastSync).toLocaleString('fa-IR')}</div>}
+                                {settings?.mahakLastSync && <div className="mt-6 text-xs text-slate-400">آخرین Sync: {faDateTime(new Date(settings.mahakLastSync))}</div>}
                             </div>
                         )}
 

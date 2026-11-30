@@ -204,7 +204,7 @@
         // خروج امروز — «امروز» اینجا همیشه تاریخِ واقعیِ سیستم است (جدا و مستقل از مبنای تاریخِ دستیِ تسویه
         // که در پاپ‌آپ «ثبت ارسال» تعریف شده)؛ عمداً به آن مبنا وابسته نیست.
         const TodayExitsView = ({ invoices }) => {
-            const todayFa = useMemo(() => new Date().toLocaleDateString('fa-IR'), []);
+            const todayFa = useMemo(() => faDate(new Date()), []);
             const rows = useMemo(() => {
                 const out = [];
                 (invoices || []).forEach(inv => {

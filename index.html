@@ -2429,12 +2429,12 @@ const exportToExcel = (items, warehouses) => {
     'انبار': (getWarehouseById(warehouses, item.warehouseId) || {}).name || '',
     'تعداد موجودی': item.quantity,
     'واحد': item.unit || 'عدد',
-    'آخرین بروزرسانی': new Date(item.lastUpdated || Date.now()).toLocaleDateString('fa-IR')
+    'آخرین بروزرسانی': faDate(new Date(item.lastUpdated || Date.now()))
   }));
   const worksheet = XLSX.utils.json_to_sheet(data);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "موجودی انبار");
-  XLSX.writeFile(workbook, `Mojooodi_${new Date().toLocaleDateString('fa-IR').replace(/\//g, '-')}.xlsx`);
+  XLSX.writeFile(workbook, `Mojooodi_${faDate(new Date()).replace(/\//g, '-')}.xlsx`);
 };
 
 // Export فاکتورهای فروش — بر اساس همان لیستِ فیلترشده/مرتب‌شده/انتخاب‌شده‌ای که به آن پاس داده می‌شود
@@ -2458,7 +2458,7 @@ const exportInvoicesToExcel = (invoiceList, label = 'گزارش_فاکتورها
   const worksheet = XLSX.utils.json_to_sheet(data);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "فاکتورها");
-  XLSX.writeFile(workbook, `${label}_${new Date().toLocaleDateString('fa-IR').replace(/\//g, '-')}.xlsx`);
+  XLSX.writeFile(workbook, `${label}_${faDate(new Date()).replace(/\//g, '-')}.xlsx`);
 };
 
 // گزارش کامل چندشیتی (بند ۱۴): همان لیستِ فیلترشده/مرتب‌شده/انتخاب‌شده‌ای که به آن پاس داده می‌شود،
@@ -2566,7 +2566,7 @@ const exportInvoicesFullReport = (invoiceList, label = 'گزارش_کامل') =>
     });
   });
   if (deficitRows.length) XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(deficitRows), 'گزارش کسری');
-  XLSX.writeFile(workbook, `${label}_${new Date().toLocaleDateString('fa-IR').replace(/\//g, '-')}.xlsx`);
+  XLSX.writeFile(workbook, `${label}_${faDate(new Date()).replace(/\//g, '-')}.xlsx`);
 };
 
 // Export گزارش مرکزی موجودی — بر اساس همان لیستِ فیلترشده/مرتب‌شده‌ی فعلیِ صفحه
@@ -2587,7 +2587,7 @@ const exportInventoryMasterToExcel = rows => {
   const worksheet = XLSX.utils.json_to_sheet(data);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "موجودی مرکزی");
-  XLSX.writeFile(workbook, `موجودی_مرکزی_${new Date().toLocaleDateString('fa-IR').replace(/\//g, '-')}.xlsx`);
+  XLSX.writeFile(workbook, `موجودی_مرکزی_${faDate(new Date()).replace(/\//g, '-')}.xlsx`);
 };
 const parseExcelFile = file => {
   return new Promise((resolve, reject) => {
@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.32-cloudflare-copy';
+const APP_BUILD = '10.33-jalali-today';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -4389,7 +4389,7 @@ const MahakImportView = ({
     value: w.id
   }, w.name)))), settings?.mahakLastSync && /*#__PURE__*/React.createElement("div", {
     className: "mt-6 text-xs text-slate-400"
-  }, "\u0622\u062E\u0631\u06CC\u0646 Sync: ", new Date(settings.mahakLastSync).toLocaleString('fa-IR'))), step === 2 && /*#__PURE__*/React.createElement("div", {
+  }, "\u0622\u062E\u0631\u06CC\u0646 Sync: ", faDateTime(new Date(settings.mahakLastSync)))), step === 2 && /*#__PURE__*/React.createElement("div", {
     className: "p-5"
   }, unresolvedBanner, /*#__PURE__*/React.createElement("label", {
     className: "flex items-center gap-2 w-fit text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 cursor-pointer mb-3"
@@ -5365,7 +5365,7 @@ const MotherBagRow = ({
 // ===== مستندات برنامه =====
 // نگهداری: هر تغییری که در برنامه داده می‌شود، باید این متن هم به‌روز شود (و شماره‌ی نسخه/تاریخ بالای آن).
 // هدف: هر هوش مصنوعی یا هر فردی که این فایل را می‌بیند، در کمترین زمان بفهمد برنامه چیست و کجا را باید بخواند.
-const APP_DOCS_VERSION = 'v7.24 — ۱۴۰۵/۰۹/۰۹';
+const APP_DOCS_VERSION = 'v7.25 — ۱۴۰۵/۰۹/۰۹';
 const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار یار» (Pro Mahak Sync)
 
 نسخه‌ی مستندات: ${APP_DOCS_VERSION}
@@ -5552,6 +5552,7 @@ const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار ی
   - v7.20 (build 10.24): محدودکردن بازیابی کلید به شناسه‌ی حساب احراز هویت‌شده؛ هنگام تغییر/خروج حساب، کلید فعال حافظه پاک می‌شود تا کلید یک حساب برای حساب دیگر استفاده نشود.
   - v7.21 (build 10.29): ارسال نشست ورود در حالت popup فقط به مبدأ خود برنامه و هشدار در تأیید نسخه‌ی آفلاین؛ رد فایل بازیابیِ بدون فهرست کالا و نمایش تعداد کالا/فاکتور پیش از جایگزینی؛ بازیابی فایل AccountSwitch؛ حذف توکن ورود و شناسه‌ی دستگاه از بکاپ‌ها و ساخت شناسه‌ی تازه‌ی دستگاه؛ قفل خودکار از آخرین فعالیت؛ اصلاح service worker.
   - v7.22 (build 10.30): رمز اختیاری فایل بکاپ (ماژول 32-backup-lock). بکاپ دستی، بکاپ ابری دستی و فایل نجاتِ دانلودی قفل می‌شوند؛ همگام‌سازی و نسخه‌های خودکار ابری قفل نمی‌شوند. رمز ذخیره نمی‌شود و فراموشی آن جبران‌ناپذیر است.
+  - v7.25 (build 10.33): تاریخ امروز و همه‌ی تاریخ‌های نمایشی با تبدیل شمسی خود برنامه ساخته می‌شوند (faDate)، نه با تنظیمات مرورگر.
   - v7.24 (build 10.32): نسخه‌ی دوم شبانه در Cloudflare (Worker «anbaryar-backup» و Edge Function «anbaryar-offsite-export»)؛ پیوند صفحه‌ی دانلود در بخش پشتیبان‌گیری.
   - v7.23 (build 10.31): «تاریخ مورد انتظار» در ویرایش خرید در راه ورودی شمسی شد (ذخیره‌سازی همان ISO میلادی ماند)؛ نام فایل نجات تعویض حساب هم تاریخ شمسی دارد.
   - v7.19 (build 10.23): جداسازی رمز بازیابی ابری از رمز قفل محلی؛ مهاجرت قالب قدیمی v2 به v3، کلید تصادفی AES-GCM با key envelope، verifier مستقل با مشتق‌سازی دامنه‌ای و cache محافظت‌شده‌ی مختص هر دستگاه.
@@ -8005,7 +8006,7 @@ const HistoryModal = ({
   }, getTypeLabel(t.type)), /*#__PURE__*/React.createElement("span", {
     className: "text-[10px] text-slate-400 font-mono",
     dir: "ltr"
-  }, new Date(t.date).toLocaleDateString('fa-IR'), " ", new Date(t.date).toLocaleTimeString('fa-IR', {
+  }, faDate(new Date(t.date)), " ", new Date(t.date).toLocaleTimeString('fa-IR', {
     hour: '2-digit',
     minute: '2-digit'
   }))), /*#__PURE__*/React.createElement("div", {
@@ -8095,7 +8096,7 @@ const EditItemModal = ({
       ...data,
       ...(deducG !== null ? {
         deductionPerBag: deducG,
-        deductionDate: new Date().toLocaleDateString('fa-IR')
+        deductionDate: faDate(new Date())
       } : {
         deductionPerBag: null,
         deductionDate: null
@@ -9683,10 +9684,10 @@ const POS = ({
   const [customerError, setCustomerError] = useState(false);
   const customerRef = useRef(null);
   const [showCustomerSuggestions, setShowCustomerSuggestions] = useState(false);
-  const [date, setDate] = useState(initialData?.date || new Date().toLocaleDateString('fa-IR'));
+  const [date, setDate] = useState(initialData?.date || faDate(new Date()));
   // مقدار اولیه‌ی تاریخ (هنگام باز شدن فرم) — برای تشخیص اینکه کاربر همین حالا/همین جلسه واقعاً تاریخ را
   // دستی عوض کرده یا نه (نه اینکه صرفاً یک فاکتور قدیمی را بدون تغییر تاریخ ویرایش می‌کند).
-  const initialDateRef = useRef(initialData?.date || new Date().toLocaleDateString('fa-IR'));
+  const initialDateRef = useRef(initialData?.date || faDate(new Date()));
   const [description, setDescription] = useState(initialData?.description || '');
   const [search, setSearch] = useState('');
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
@@ -10195,7 +10196,7 @@ const POS = ({
   const finalizeCore = (confirmed, isPending, ov) => {
     if (!confirmed) return setShowConfirm(false);
     const changeLogs = isEditMode ? [...(initialData.changeLogs || []), {
-      changedAt: new Date().toLocaleString('fa-IR'),
+      changedAt: faDateTime(new Date()),
       reason: changeReason.trim()
     }] : initialData?.changeLogs || [];
     const loadingCostAmount = includeLoadingCostChoice ? getLoadingCostAmount() : 0;
@@ -10357,7 +10358,7 @@ const POS = ({
     className: "text-[10px] text-amber-600 font-bold mt-1.5 flex items-center gap-1.5"
   }, "\u062A\u0627\u0631\u06CC\u062E \u062F\u0633\u062A\u06CC (\u063A\u06CC\u0631 \u0627\u0632 \u0627\u0645\u0631\u0648\u0632) ", /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: () => setDate(new Date().toLocaleDateString('fa-IR')),
+    onClick: () => setDate(faDate(new Date())),
     className: "text-indigo-600 underline hover:text-indigo-800"
   }, "\u0628\u0627\u0632\u06AF\u0634\u062A \u0628\u0647 \u0627\u0645\u0631\u0648\u0632")), !dateChangedThisSession && isJalaliDateStrDifferentFromToday(date) && initialData?.dateManuallySet && /*#__PURE__*/React.createElement("div", {
     className: "text-[10px] text-amber-500 font-bold mt-1.5"
@@ -12329,6 +12330,12 @@ const fromJalaliInput = (jy, jm, jd, hh = '00', mm = '00') => {
   const d = new Date(g.gy, g.gm - 1, g.gd, Number(hh) || 0, Number(mm) || 0);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
+// تاریخ شمسیِ مستقل از تنظیمات مرورگر (بعضی دستگاه‌ها برای fa-IR تاریخ میلادی می‌دهند)؛ هم‌قالب خروجی استاندارد: ۱۴۰۵/۹/۹
+const faDate = d => {
+  const j = gregorianToJalali(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  return toPersianDigits(`${j.jy}/${j.jm}/${j.jd}`);
+};
+const faDateTime = d => `${faDate(d)}, ${toPersianDigits([d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, '0')).join(':'))}`;
 const formatJalali = (iso, withTime = false) => {
   if (!iso) return 'بدون موعد';
   const d = new Date(iso);
@@ -12715,7 +12722,7 @@ const printNotes = (list, paper, mono) => {
   const block = 'white-space:pre-wrap;margin:0 0 12px';
   const many = list.length > 1;
   const docTitle = many ? 'کارهای باز' : list[0].title || 'یادداشت';
-  if (many) add('div', `کارهای باز (${list.length.toLocaleString('fa-IR')} مورد) — ${new Date().toLocaleDateString('fa-IR')}`, `font-weight:900;font-size:${small ? 13 : 16}px;text-align:center;margin:0 0 14px`);
+  if (many) add('div', `کارهای باز (${list.length.toLocaleString('fa-IR')} مورد) — ${faDate(new Date())}`, `font-weight:900;font-size:${small ? 13 : 16}px;text-align:center;margin:0 0 14px`);
   list.forEach(note => {
     const accent = mono ? '#000' : NOTE_PRINT_ACCENT[note.color] || NOTE_PRINT_ACCENT.indigo;
     add('h1', note.title || 'یادداشت', `font-size:${small ? 16 : 21}px;margin:${many ? '18px' : '0'} 0 6px;padding-bottom:6px;border-bottom:2px solid ${accent};color:${accent};break-after:avoid`);
@@ -14562,7 +14569,7 @@ const PartialShipmentsView = ({
 const TodayExitsView = ({
   invoices
 }) => {
-  const todayFa = useMemo(() => new Date().toLocaleDateString('fa-IR'), []);
+  const todayFa = useMemo(() => faDate(new Date()), []);
   const rows = useMemo(() => {
     const out = [];
     (invoices || []).forEach(inv => {
@@ -15059,7 +15066,7 @@ const OfflineBuildCard = () => {
       setResult({
         size: out.size,
         count: out.count,
-        at: new Date().toLocaleString('fa-IR')
+        at: faDateTime(new Date())
       });
       log('✓ نسخه‌ی آفلاین ساخته و دانلود شد.');
     } catch (e) {
@@ -15527,7 +15534,7 @@ const PurchaseView = ({
   const toast = useToast();
   const [cart, setCart] = useState([]);
   const [supplier, setSupplier] = useState('');
-  const [date, setDate] = useState(new Date().toLocaleDateString('fa-IR'));
+  const [date, setDate] = useState(faDate(new Date()));
   const [description, setDescription] = useState('');
   const [search, setSearch] = useState('');
   const [showNewItem, setShowNewItem] = useState(false);
@@ -16558,7 +16565,7 @@ const ProcessingView = ({
   const confirmAction = useConfirm();
   const [cart, setCart] = useState([]);
   const [recipient, setRecipient] = useState('');
-  const [date, setDate] = useState(new Date().toLocaleDateString('fa-IR'));
+  const [date, setDate] = useState(faDate(new Date()));
   const [description, setDescription] = useState('');
   const [search, setSearch] = useState('');
   const [returnOrder, setReturnOrder] = useState(null);
@@ -17235,7 +17242,7 @@ const ConsignmentView = ({
   const [direction, setDirection] = useState('borrowed'); // borrowed: گرفته‌ام | lent: داده‌ام
   const [cart, setCart] = useState([]);
   const [party, setParty] = useState('');
-  const [date, setDate] = useState(new Date().toLocaleDateString('fa-IR'));
+  const [date, setDate] = useState(faDate(new Date()));
   const [description, setDescription] = useState('');
   const [search, setSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState(focusParty || '');
@@ -19198,7 +19205,7 @@ const App = () => {
       setItems(prev => addItemsToInventory(prev, p.items, p.id, p.supplier, 'PURCHASE_RECEIVE', 'خرید و دریافت فوری', p));
       setPurchases(prev => [{
         ...p,
-        receivedDate: new Date().toLocaleDateString('fa-IR')
+        receivedDate: faDate(new Date())
       }, ...prev]);
     } else {
       setPurchases(prev => [p, ...prev]);
@@ -19214,7 +19221,7 @@ const App = () => {
     setPurchases(prev => prev.map(x => x.id === id ? {
       ...x,
       status: 'received',
-      receivedDate: new Date().toLocaleDateString('fa-IR')
+      receivedDate: faDate(new Date())
     } : x));
   };
   const handleCancelPurchase = async id => {
@@ -19263,7 +19270,7 @@ const App = () => {
     setPurchases(prev => prev.map(x => idSet.has(x.id) ? {
       ...x,
       paymentStatus: status,
-      settledDate: status === 'settled' ? new Date().toLocaleDateString('fa-IR') : undefined
+      settledDate: status === 'settled' ? faDate(new Date()) : undefined
     } : x));
   };
   // تسویه فاکتور فروش با مشتری — برای گزارش تطبیق خرید/فروش هر طرف‌حساب
@@ -19272,7 +19279,7 @@ const App = () => {
     setInvoices(prev => prev.map(x => idSet.has(x.id) ? {
       ...x,
       paymentStatus: status,
-      settledDate: status === 'settled' ? new Date().toLocaleDateString('fa-IR') : undefined
+      settledDate: status === 'settled' ? faDate(new Date()) : undefined
     } : x));
   };
 
@@ -19299,7 +19306,7 @@ const App = () => {
       setItems(prev => deductItemsFromInventory(prev, o.items, o.id, o.recipient, 'PROCESS_SEND', 'ارسال به پردازش (آنالیز)'));
       setProcessingOrders(prev => [{
         ...o,
-        sentDate: new Date().toLocaleDateString('fa-IR'),
+        sentDate: faDate(new Date()),
         emptyBagsExpected: computeExpectedEmptyBags(o.items)
       }, ...prev]);
     } else {
@@ -19315,7 +19322,7 @@ const App = () => {
     setProcessingOrders(prev => prev.map(x => x.id === id ? {
       ...x,
       status: 'sent',
-      sentDate: new Date().toLocaleDateString('fa-IR'),
+      sentDate: faDate(new Date()),
       emptyBagsExpected: computeExpectedEmptyBags(o.items)
     } : x));
   };
@@ -19336,7 +19343,7 @@ const App = () => {
       ...x,
       status: 'returned',
       returnedItems,
-      returnedDate: new Date().toLocaleDateString('fa-IR'),
+      returnedDate: faDate(new Date()),
       emptyBagsReturned: Array.isArray(bagsReturned) ? bagsReturned : []
     } : x));
     // کیسه‌های خالیِ برگشتیِ هر نام به موجودی کیسه‌های خالیِ همان نام اضافه می‌شود
@@ -19453,7 +19460,7 @@ const App = () => {
       returnedItems: first.status === 'returned' ? mergeItems(selected.flatMap(o => o.returnedItems || [])) : undefined,
       timestamp: Date.now(),
       mergedFromIds: selected.map(o => o.id),
-      mergedAt: new Date().toLocaleDateString('fa-IR')
+      mergedAt: faDate(new Date())
     };
     setProcessingOrders(prev => [merged, ...prev.filter(o => !uniqueIds.includes(o.id))]);
     toast.show(`آنالیزها ادغام شدند؛ ${selected.length} سند به یک سند تجمیعی تبدیل شد.`);
@@ -19542,7 +19549,7 @@ const App = () => {
       const capped = cappedCumulative.find(it => itemKey(it) === itemKey(orig));
       return (capped ? Number(capped.qty) || 0 : 0) >= (Number(orig.qty) || 0);
     });
-    const todayFa = new Date().toLocaleDateString('fa-IR');
+    const todayFa = faDate(new Date());
     setConsignments(prev => {
       let next = prev.map(x => x.id === id ? {
         ...x,
@@ -19691,7 +19698,7 @@ const App = () => {
       status: 'pending',
       timestamp: Date.now(),
       mergedFromIds: selected.map(c => c.id),
-      mergedAt: new Date().toLocaleDateString('fa-IR')
+      mergedAt: faDate(new Date())
     };
     // وضعیت را از روی برگشتی‌ها دوباره محاسبه می‌کنیم تا سند تجمیعی درست باشد.
     const returnedMap = {};
@@ -19717,7 +19724,7 @@ const App = () => {
           lastUpdated: Date.now(),
           ...(deductionPerBag !== null && {
             deductionPerBag,
-            deductionDate: new Date().toLocaleDateString('fa-IR')
+            deductionDate: faDate(new Date())
           }),
           ...(bagWeight !== null && {
             bagWeight
@@ -19739,7 +19746,7 @@ const App = () => {
         lastUpdated: Date.now(),
         ...(deductionPerBag !== null && {
           deductionPerBag,
-          deductionDate: new Date().toLocaleDateString('fa-IR')
+          deductionDate: faDate(new Date())
         }),
         ...(bagWeight !== null && {
           bagWeight
@@ -19881,7 +19888,7 @@ const App = () => {
       warehouseId: finalWarehouseId !== undefined ? finalWarehouseId : base.warehouseId,
       lastUpdated: Date.now(),
       mergeHistory: [...(base.mergeHistory || []), {
-        mergedAt: new Date().toLocaleString('fa-IR'),
+        mergedAt: faDateTime(new Date()),
         sources: mergedFromInfo
       }]
     };
@@ -20102,7 +20109,7 @@ const App = () => {
           qty: shipQty,
           weight: shipmentWeight,
           price: shipmentPrice,
-          date: new Date().toLocaleDateString('fa-IR'),
+          date: faDate(new Date()),
           weightManual: !!dec.weightManual,
           priceManual: !!dec.priceManual,
           calculatedWeight: defaultWeight
@@ -20170,7 +20177,7 @@ const App = () => {
     const prevShippedTotal = (inv.items || []).reduce((s, it) => s + (Number(it.shippedQty) || 0), 0);
     const nextShippedTotal = nextInvoiceItems.reduce((s, it) => s + (Number(it.shippedQty) || 0), 0);
     const shippedSomethingNow = nextShippedTotal > prevShippedTotal + 0.0001;
-    const todayFa = new Date().toLocaleDateString('fa-IR');
+    const todayFa = faDate(new Date());
     const nextInvoice = {
       ...inv,
       items: nextInvoiceItems,
@@ -20484,7 +20491,7 @@ const App = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `AnbarYar-Full-Backup-${new Date().toLocaleDateString('fa-IR').replace(/\//g, '-')}-${new Date().toTimeString().slice(0, 5).replace(/:/g, '-')}.aybackup.json`;
+      a.download = `AnbarYar-Full-Backup-${faDate(new Date()).replace(/\//g, '-')}-${new Date().toTimeString().slice(0, 5).replace(/:/g, '-')}.aybackup.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -21209,7 +21216,7 @@ const App = () => {
     }
   };
   const handleUpdateInvoiceDate = (invoiceId, oldDate, newDate) => {
-    const now = new Date().toLocaleDateString('fa-IR');
+    const now = faDate(new Date());
     setInvoices(prev => prev.map(inv => {
       if (inv.id !== invoiceId) return inv;
       const log = {
@@ -21697,7 +21704,7 @@ const App = () => {
     className: "flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"
   }, /*#__PURE__*/React.createElement("div", {
     className: "text-xs"
-  }, /*#__PURE__*/React.createElement("b", null, new Date(b.created_at).toLocaleString('fa-IR')), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("b", null, faDateTime(new Date(b.created_at))), /*#__PURE__*/React.createElement("div", {
     className: "text-slate-400 mt-1"
   }, (Number(b.size_bytes) / 1024 / 1024).toFixed(2), " \u0645\u06AF\u0627\u0628\u0627\u06CC\u062A \xB7 ", b.app_build || 'نسخه نامشخص')), /*#__PURE__*/React.createElement("button", {
     onClick: () => handleCloudRestore(b.id),
@@ -22965,7 +22972,7 @@ const AY_LIVE = (() => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'AnbarYar-AccountSwitch-' + String(label || 'old').replace(/[^\w.@-]+/g, '_') + '-' + new Date().toLocaleDateString('fa-IR-u-nu-latn').replace(/\//g, '-') + '.json';
+    a.download = 'AnbarYar-AccountSwitch-' + String(label || 'old').replace(/[^\w.@-]+/g, '_') + '-' + toEnglishDigits(faDate(new Date())).replace(/\//g, '-') + '.json';
     document.body.appendChild(a);
     a.click();
     a.remove();

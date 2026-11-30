@@ -5,7 +5,7 @@
             const toast = useToast();
             const [cart, setCart] = useState([]);
             const [supplier, setSupplier] = useState('');
-            const [date, setDate] = useState(new Date().toLocaleDateString('fa-IR'));
+            const [date, setDate] = useState(faDate(new Date()));
             const [description, setDescription] = useState('');
             const [search, setSearch] = useState('');
             const [showNewItem, setShowNewItem] = useState(false);

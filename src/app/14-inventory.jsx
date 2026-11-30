@@ -548,7 +548,7 @@
                                     <div className="flex-1 min-w-0">
                                         <div className="flex justify-between items-start mb-1">
                                             <span className="font-bold text-slate-700">{getTypeLabel(t.type)}</span>
-                                            <span className="text-[10px] text-slate-400 font-mono" dir="ltr">{new Date(t.date).toLocaleDateString('fa-IR')} {new Date(t.date).toLocaleTimeString('fa-IR', {hour:'2-digit', minute:'2-digit'})}</span>
+                                            <span className="text-[10px] text-slate-400 font-mono" dir="ltr">{faDate(new Date(t.date))} {new Date(t.date).toLocaleTimeString('fa-IR', {hour:'2-digit', minute:'2-digit'})}</span>
                                         </div>
                                         <div className="text-sm text-slate-500 flex flex-col gap-1">
                                             {t.recipient && <span className="font-medium text-slate-800">{t.type === 'SALE' ? 'مشتری:' : 'توسط:'} {t.recipient}</span>}
@@ -619,7 +619,7 @@
                 const bagWG  = bagWDispVal  ? (bagWUnit === 'kg'  ? Number(bagWDispVal) * 1000  : Number(bagWDispVal))  : null;
                 const customThreshold = Number(String(customLowStockThreshold).replace(/[^0-9.]/g, '')) || 0;
                 const saved = { ...data,
-                    ...(deducG !== null ? { deductionPerBag: deducG, deductionDate: new Date().toLocaleDateString('fa-IR') } : { deductionPerBag: null, deductionDate: null }),
+                    ...(deducG !== null ? { deductionPerBag: deducG, deductionDate: faDate(new Date()) } : { deductionPerBag: null, deductionDate: null }),
                     ...(bagWG !== null ? { bagWeight: bagWG } : { bagWeight: null }),
                     lowStockCustomThreshold: useCustomLowStock && customThreshold > 0 ? customThreshold : null,
                     lowStockThresholdMode: useCustomLowStock && customThreshold > 0 ? customLowStockMode : null,

@@ -172,7 +172,7 @@
             const [direction, setDirection] = useState('borrowed'); // borrowed: گرفته‌ام | lent: داده‌ام
             const [cart, setCart] = useState([]);
             const [party, setParty] = useState('');
-            const [date, setDate] = useState(new Date().toLocaleDateString('fa-IR'));
+            const [date, setDate] = useState(faDate(new Date()));
             const [description, setDescription] = useState('');
             const [search, setSearch] = useState('');
             const [searchTerm, setSearchTerm] = useState(focusParty || '');

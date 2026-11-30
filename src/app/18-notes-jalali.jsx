@@ -53,6 +53,9 @@
         };
         const toJalaliInput = (iso) => { if(!iso) return {jy:'',jm:'',jd:'',hh:'',mm:''}; const d=new Date(iso); if(Number.isNaN(d.getTime())) return {jy:'',jm:'',jd:'',hh:'',mm:''}; const j=gregorianToJalali(d.getFullYear(),d.getMonth()+1,d.getDate()); return {jy:j.jy,jm:j.jm,jd:j.jd,hh:String(d.getHours()).padStart(2,'0'),mm:String(d.getMinutes()).padStart(2,'0')}; };
         const fromJalaliInput = (jy,jm,jd,hh='00',mm='00') => { if(!jy||!jm||!jd)return ''; const g=jalaliToGregorian(jy,jm,jd); const d=new Date(g.gy,g.gm-1,g.gd,Number(hh)||0,Number(mm)||0); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16); };
+        // تاریخ شمسیِ مستقل از تنظیمات مرورگر (بعضی دستگاه‌ها برای fa-IR تاریخ میلادی می‌دهند)؛ هم‌قالب خروجی استاندارد: ۱۴۰۵/۹/۹
+        const faDate = (d) => { const j = gregorianToJalali(d.getFullYear(), d.getMonth() + 1, d.getDate()); return toPersianDigits(`${j.jy}/${j.jm}/${j.jd}`); };
+        const faDateTime = (d) => `${faDate(d)}, ${toPersianDigits([d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, '0')).join(':'))}`;
         const formatJalali = (iso, withTime=false) => { if(!iso)return 'بدون موعد'; const d=new Date(iso); if(Number.isNaN(d.getTime()))return iso; const j=gregorianToJalali(d.getFullYear(),d.getMonth()+1,d.getDate()); const base=`${j.jy}/${String(j.jm).padStart(2,'0')}/${String(j.jd).padStart(2,'0')}`; return withTime?`${base} • ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`:base; };
         // فیلد «تاریخ» فاکتور (مثل «۱۴۰۴/۷/۱۰») یک متن آزاد شمسی است، نه Y/M/D جدا؛ این تابع آن را پارس می‌کند
         // تا بشود با «امروزِ واقعی» مقایسه کرد و در صورت نیاز به Timestamp واقعی تبدیلش کرد.
@@ -151,7 +154,7 @@
             const block = 'white-space:pre-wrap;margin:0 0 12px';
             const many = list.length>1;
             const docTitle = many ? 'کارهای باز' : (list[0].title||'یادداشت');
-            if(many) add('div', `کارهای باز (${list.length.toLocaleString('fa-IR')} مورد) — ${new Date().toLocaleDateString('fa-IR')}`, `font-weight:900;font-size:${small?13:16}px;text-align:center;margin:0 0 14px`);
+            if(many) add('div', `کارهای باز (${list.length.toLocaleString('fa-IR')} مورد) — ${faDate(new Date())}`, `font-weight:900;font-size:${small?13:16}px;text-align:center;margin:0 0 14px`);
             list.forEach(note => {
             const accent = mono ? '#000' : (NOTE_PRINT_ACCENT[note.color]||NOTE_PRINT_ACCENT.indigo);
             add('h1', note.title||'یادداشت', `font-size:${small?16:21}px;margin:${many?'18px':'0'} 0 6px;padding-bottom:6px;border-bottom:2px solid ${accent};color:${accent};break-after:avoid`);

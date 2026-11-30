@@ -10,12 +10,12 @@
                 'انبار': (getWarehouseById(warehouses, item.warehouseId) || {}).name || '',
                 'تعداد موجودی': item.quantity,
                 'واحد': item.unit || 'عدد',
-                'آخرین بروزرسانی': new Date(item.lastUpdated || Date.now()).toLocaleDateString('fa-IR')
+                'آخرین بروزرسانی': faDate(new Date(item.lastUpdated || Date.now()))
             }));
             const worksheet = XLSX.utils.json_to_sheet(data);
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, "موجودی انبار");
-            XLSX.writeFile(workbook, `Mojooodi_${new Date().toLocaleDateString('fa-IR').replace(/\//g, '-')}.xlsx`);
+            XLSX.writeFile(workbook, `Mojooodi_${faDate(new Date()).replace(/\//g, '-')}.xlsx`);
         };
 
         // Export فاکتورهای فروش — بر اساس همان لیستِ فیلترشده/مرتب‌شده/انتخاب‌شده‌ای که به آن پاس داده می‌شود
@@ -39,7 +39,7 @@
             const worksheet = XLSX.utils.json_to_sheet(data);
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, "فاکتورها");
-            XLSX.writeFile(workbook, `${label}_${new Date().toLocaleDateString('fa-IR').replace(/\//g, '-')}.xlsx`);
+            XLSX.writeFile(workbook, `${label}_${faDate(new Date()).replace(/\//g, '-')}.xlsx`);
         };
 
         // گزارش کامل چندشیتی (بند ۱۴): همان لیستِ فیلترشده/مرتب‌شده/انتخاب‌شده‌ای که به آن پاس داده می‌شود،
@@ -113,7 +113,7 @@
             });
             if (deficitRows.length) XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(deficitRows), 'گزارش کسری');
 
-            XLSX.writeFile(workbook, `${label}_${new Date().toLocaleDateString('fa-IR').replace(/\//g, '-')}.xlsx`);
+            XLSX.writeFile(workbook, `${label}_${faDate(new Date()).replace(/\//g, '-')}.xlsx`);
         };
 
         // Export گزارش مرکزی موجودی — بر اساس همان لیستِ فیلترشده/مرتب‌شده‌ی فعلیِ صفحه
@@ -126,7 +126,7 @@
             const worksheet = XLSX.utils.json_to_sheet(data);
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, "موجودی مرکزی");
-            XLSX.writeFile(workbook, `موجودی_مرکزی_${new Date().toLocaleDateString('fa-IR').replace(/\//g, '-')}.xlsx`);
+            XLSX.writeFile(workbook, `موجودی_مرکزی_${faDate(new Date()).replace(/\//g, '-')}.xlsx`);
         };
 
         const parseExcelFile = (file) => {

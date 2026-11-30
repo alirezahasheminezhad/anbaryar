@@ -1,6 +1,6 @@
 /* Service worker انبار یار: پوسته‌ی برنامه را precache و کتابخانه‌های CDN را runtime cache می‌کند
    تا نسخه‌ی نصب‌شده (PWA) بدون اینترنت هم اجرا شود. فقط روی https ثبت می‌شود. */
-const CACHE = 'anbaryar-v10.32';
+const CACHE = 'anbaryar-v10.33';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/pwa-icon.svg', './assets/pwa-icon-192.png', './assets/pwa-icon-512.png'];
 
 self.addEventListener('install', (e) => {

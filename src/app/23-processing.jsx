@@ -287,7 +287,7 @@
             const confirmAction = useConfirm();
             const [cart, setCart] = useState([]);
             const [recipient, setRecipient] = useState('');
-            const [date, setDate] = useState(new Date().toLocaleDateString('fa-IR'));
+            const [date, setDate] = useState(faDate(new Date()));
             const [description, setDescription] = useState('');
             const [search, setSearch] = useState('');
             const [returnOrder, setReturnOrder] = useState(null);

@@ -284,7 +284,7 @@
             const handleAddPurchase = (p) => {
                 if (p.status === 'received') {
                     setItems(prev => addItemsToInventory(prev, p.items, p.id, p.supplier, 'PURCHASE_RECEIVE', 'خرید و دریافت فوری', p));
-                    setPurchases(prev => [{ ...p, receivedDate: new Date().toLocaleDateString('fa-IR') }, ...prev]);
+                    setPurchases(prev => [{ ...p, receivedDate: faDate(new Date()) }, ...prev]);
                 } else {
                     setPurchases(prev => [p, ...prev]);
                 }
@@ -296,7 +296,7 @@
                 // دوباره به موجودی اضافه نشود؛ چون هر خرید فقط یک‌بار مجاز است «دریافت» شود.
                 if (p.status === 'received') return;
                 setItems(prev => addItemsToInventory(prev, p.items, p.id, p.supplier, 'PURCHASE_RECEIVE', 'دریافت خرید (در راه)', p));
-                setPurchases(prev => prev.map(x => x.id === id ? { ...x, status: 'received', receivedDate: new Date().toLocaleDateString('fa-IR') } : x));
+                setPurchases(prev => prev.map(x => x.id === id ? { ...x, status: 'received', receivedDate: faDate(new Date()) } : x));
             };
             const handleCancelPurchase = async (id) => {
                 const p = purchases.find(x => x.id === id);
@@ -331,12 +331,12 @@
             // تسویه (پرداخت) یک یا چند خرید به‌صورت هم‌زمان — برای «تسویه گروهی» در لیست خریدها
             const handleSettlePurchase = (ids, status) => {
                 const idSet = new Set(ids);
-                setPurchases(prev => prev.map(x => idSet.has(x.id) ? { ...x, paymentStatus: status, settledDate: status === 'settled' ? new Date().toLocaleDateString('fa-IR') : undefined } : x));
+                setPurchases(prev => prev.map(x => idSet.has(x.id) ? { ...x, paymentStatus: status, settledDate: status === 'settled' ? faDate(new Date()) : undefined } : x));
             };
             // تسویه فاکتور فروش با مشتری — برای گزارش تطبیق خرید/فروش هر طرف‌حساب
             const handleSettleInvoice = (ids, status) => {
                 const idSet = new Set(ids);
-                setInvoices(prev => prev.map(x => idSet.has(x.id) ? { ...x, paymentStatus: status, settledDate: status === 'settled' ? new Date().toLocaleDateString('fa-IR') : undefined } : x));
+                setInvoices(prev => prev.map(x => idSet.has(x.id) ? { ...x, paymentStatus: status, settledDate: status === 'settled' ? faDate(new Date()) : undefined } : x));
             };
 
             // --- آنالیز / پردازش ---
@@ -356,7 +356,7 @@
             const handleAddProcessing = (o) => {
                 if (o.status === 'sent') {
                     setItems(prev => deductItemsFromInventory(prev, o.items, o.id, o.recipient, 'PROCESS_SEND', 'ارسال به پردازش (آنالیز)'));
-                    setProcessingOrders(prev => [{ ...o, sentDate: new Date().toLocaleDateString('fa-IR'), emptyBagsExpected: computeExpectedEmptyBags(o.items) }, ...prev]);
+                    setProcessingOrders(prev => [{ ...o, sentDate: faDate(new Date()), emptyBagsExpected: computeExpectedEmptyBags(o.items) }, ...prev]);
                 } else {
                     setProcessingOrders(prev => [o, ...prev]);
                 }
@@ -367,7 +367,7 @@
                 // محافظ ضد تکرار: مثل دریافت خرید، این سفارش نباید دوباره ارسال (و دوباره از انبار کسر) شود
                 if (o.status !== 'reserved') return;
                 setItems(prev => deductItemsFromInventory(prev, o.items, o.id, o.recipient, 'PROCESS_SEND', 'ارسال به پردازش (آنالیز)'));
-                setProcessingOrders(prev => prev.map(x => x.id === id ? { ...x, status: 'sent', sentDate: new Date().toLocaleDateString('fa-IR'), emptyBagsExpected: computeExpectedEmptyBags(o.items) } : x));
+                setProcessingOrders(prev => prev.map(x => x.id === id ? { ...x, status: 'sent', sentDate: faDate(new Date()), emptyBagsExpected: computeExpectedEmptyBags(o.items) } : x));
             };
             const handleCancelProcessing = async (id) => {
                 const o = processingOrders.find(x => x.id === id);
@@ -379,7 +379,7 @@
                 const o = processingOrders.find(x => x.id === id);
                 if (!o) return;
                 setItems(prev => addItemsToInventory(prev, returnedItems, o.id, o.recipient, 'PROCESS_RETURN', 'بازگشت از پردازش (آنالیز)'));
-                setProcessingOrders(prev => prev.map(x => x.id === id ? { ...x, status: 'returned', returnedItems, returnedDate: new Date().toLocaleDateString('fa-IR'), emptyBagsReturned: Array.isArray(bagsReturned) ? bagsReturned : [] } : x));
+                setProcessingOrders(prev => prev.map(x => x.id === id ? { ...x, status: 'returned', returnedItems, returnedDate: faDate(new Date()), emptyBagsReturned: Array.isArray(bagsReturned) ? bagsReturned : [] } : x));
                 // کیسه‌های خالیِ برگشتیِ هر نام به موجودی کیسه‌های خالیِ همان نام اضافه می‌شود
                 if (Array.isArray(bagsReturned) && bagsReturned.length) {
                     const next = [...(appSettings.emptyBagStock || [])];
@@ -444,7 +444,7 @@
                 if(!sameRecipient || !sameStatus){ toast.show('فقط آنالیزهای هم‌مقصد و هم‌وضعیت قابل ادغام هستند.'); return; }
                 if(!(await confirmAction(`این ${selected.length} سند آنالیز با هم ادغام شوند؟ موجودی انبار دوباره تغییر نمی‌کند.`))) return;
                 const mergeItems=(rows)=>{ const map=new Map(); (rows||[]).forEach(it=>{ const k=it.itemId||`${it.name}|${it.brand||''}|${it.tag||''}`; const old=map.get(k); if(!old) map.set(k,{...it,qty:Number(it.qty)||0,weight:Number(it.weight)||0}); else map.set(k,{...old,qty:(Number(old.qty)||0)+(Number(it.qty)||0),weight:(Number(old.weight)||0)+(Number(it.weight)||0)}); }); return [...map.values()]; };
-                const merged={...first,id:generateId(),date:selected.map(o=>o.date).sort()[0]||first.date,description:`ادغام ${selected.length} سند آنالیز — ${first.recipient}`,items:mergeItems(selected.flatMap(o=>o.items||[])),returnedItems:first.status==='returned'?mergeItems(selected.flatMap(o=>o.returnedItems||[])):undefined,timestamp:Date.now(),mergedFromIds:selected.map(o=>o.id),mergedAt:new Date().toLocaleDateString('fa-IR')};
+                const merged={...first,id:generateId(),date:selected.map(o=>o.date).sort()[0]||first.date,description:`ادغام ${selected.length} سند آنالیز — ${first.recipient}`,items:mergeItems(selected.flatMap(o=>o.items||[])),returnedItems:first.status==='returned'?mergeItems(selected.flatMap(o=>o.returnedItems||[])):undefined,timestamp:Date.now(),mergedFromIds:selected.map(o=>o.id),mergedAt:faDate(new Date())};
                 setProcessingOrders(prev=>[merged,...prev.filter(o=>!uniqueIds.includes(o.id))]);
                 toast.show(`آنالیزها ادغام شدند؛ ${selected.length} سند به یک سند تجمیعی تبدیل شد.`);
             };
@@ -511,7 +511,7 @@
                     const capped = cappedCumulative.find(it => itemKey(it) === itemKey(orig));
                     return (capped ? Number(capped.qty) || 0 : 0) >= (Number(orig.qty) || 0);
                 });
-                const todayFa = new Date().toLocaleDateString('fa-IR');
+                const todayFa = faDate(new Date());
                 setConsignments(prev => {
                     let next = prev.map(x => x.id === id ? { ...x, status: fullyReturned ? 'returned' : 'pending', returnedItems: cappedCumulative, returnedDate: todayFa } : x);
                     if (surplusItems.length > 0) {
@@ -635,7 +635,7 @@
                     status: 'pending',
                     timestamp: Date.now(),
                     mergedFromIds: selected.map(c=>c.id),
-                    mergedAt: new Date().toLocaleDateString('fa-IR')
+                    mergedAt: faDate(new Date())
                 };
                 // وضعیت را از روی برگشتی‌ها دوباره محاسبه می‌کنیم تا سند تجمیعی درست باشد.
                 const returnedMap = {};
@@ -653,10 +653,10 @@
                         const newItems = [...prev]; const old = newItems[idx];
                         const newStock = old.quantity + qty;
                         logTransaction(old, 'ADD', qty, newStock, undefined, undefined, 'افزایش دستی');
-                        newItems[idx] = { ...old, quantity: newStock, lastUpdated: Date.now(), ...(deductionPerBag !== null && { deductionPerBag, deductionDate: new Date().toLocaleDateString('fa-IR') }), ...(bagWeight !== null && { bagWeight }), ...(warehouseId !== undefined && warehouseId !== '' && { warehouseId }) };
+                        newItems[idx] = { ...old, quantity: newStock, lastUpdated: Date.now(), ...(deductionPerBag !== null && { deductionPerBag, deductionDate: faDate(new Date()) }), ...(bagWeight !== null && { bagWeight }), ...(warehouseId !== undefined && warehouseId !== '' && { warehouseId }) };
                         return newItems;
                     }
-                    const newItem = { id: generateId(), name: norm(name), brand: norm(brand), tag: norm(tag), quantity: qty, unit, warehouseId: warehouseId || '', lastUpdated: Date.now(), ...(deductionPerBag !== null && { deductionPerBag, deductionDate: new Date().toLocaleDateString('fa-IR') }), ...(bagWeight !== null && { bagWeight }) };
+                    const newItem = { id: generateId(), name: norm(name), brand: norm(brand), tag: norm(tag), quantity: qty, unit, warehouseId: warehouseId || '', lastUpdated: Date.now(), ...(deductionPerBag !== null && { deductionPerBag, deductionDate: faDate(new Date()) }), ...(bagWeight !== null && { bagWeight }) };
                     logTransaction(newItem, 'ADD', qty, qty, undefined, undefined, 'تعریف جدید');
                     return [newItem, ...prev];
                 });
@@ -756,7 +756,7 @@
                     ...(bagWeightG ? { bagWeight: bagWeightG } : {}),
                     warehouseId: finalWarehouseId !== undefined ? finalWarehouseId : base.warehouseId,
                     lastUpdated: Date.now(),
-                    mergeHistory: [...(base.mergeHistory || []), { mergedAt: new Date().toLocaleString('fa-IR'), sources: mergedFromInfo }],
+                    mergeHistory: [...(base.mergeHistory || []), { mergedAt: faDateTime(new Date()), sources: mergedFromInfo }],
                 };
 
                 const removedIds = group.filter(it => it.id !== baseId).map(it => it.id);
@@ -902,7 +902,7 @@
                         const shipmentPrice = (dec.price !== undefined && dec.price !== null && dec.price !== '') ? Number(dec.price) : (Number(it.price) || 0);
                         // پرچم‌های وزن/قیمتِ دستی — تا در گزارش‌ها بشود دید کدام ارسال واقعاً دست‌کاری‌شده بوده، نه فقط
                         // نسبتِ خودکار (بند ۳: تفاوت وزن محاسبه‌شده / وزن دستی / وزن نهایی مورد استفاده)
-                        const shipmentRecord = { id: generateId(), qty: shipQty, weight: shipmentWeight, price: shipmentPrice, date: new Date().toLocaleDateString('fa-IR'), weightManual: !!dec.weightManual, priceManual: !!dec.priceManual, calculatedWeight: defaultWeight };
+                        const shipmentRecord = { id: generateId(), qty: shipQty, weight: shipmentWeight, price: shipmentPrice, date: faDate(new Date()), weightManual: !!dec.weightManual, priceManual: !!dec.priceManual, calculatedWeight: defaultWeight };
                         out.shippedQty = already + shipQty;
                         out.shipments = [...(it.shipments || []), shipmentRecord];
 
@@ -952,7 +952,7 @@
                 const prevShippedTotal = (inv.items || []).reduce((s, it) => s + (Number(it.shippedQty) || 0), 0);
                 const nextShippedTotal = nextInvoiceItems.reduce((s, it) => s + (Number(it.shippedQty) || 0), 0);
                 const shippedSomethingNow = nextShippedTotal > prevShippedTotal + 0.0001;
-                const todayFa = new Date().toLocaleDateString('fa-IR');
+                const todayFa = faDate(new Date());
 
                 const nextInvoice = {
                     ...inv,
@@ -1139,7 +1139,7 @@
                         }
                     };
                     const blob=new Blob([JSON.stringify(await sealBackup(data, appSettings.backupLock))],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a');
-                    a.href=url; a.download=`AnbarYar-Full-Backup-${new Date().toLocaleDateString('fa-IR').replace(/\//g,'-')}-${new Date().toTimeString().slice(0,5).replace(/:/g,'-')}.aybackup.json`;
+                    a.href=url; a.download=`AnbarYar-Full-Backup-${faDate(new Date()).replace(/\//g,'-')}-${new Date().toTimeString().slice(0,5).replace(/:/g,'-')}.aybackup.json`;
                     document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); toast.show('پشتیبان کامل تمام برنامه ساخته شد'); return true;
                 } catch(err){ console.error(err); toast.show('ساخت پشتیبان کامل ناموفق بود'); return false; }
             };
@@ -1740,7 +1740,7 @@
             };
 
             const handleUpdateInvoiceDate = (invoiceId, oldDate, newDate) => {
-                const now = new Date().toLocaleDateString('fa-IR');
+                const now = faDate(new Date());
                 setInvoices(prev => prev.map(inv => {
                     if (inv.id !== invoiceId) return inv;
                     const log = { from: oldDate, to: newDate, changedAt: now };
@@ -1934,7 +1934,7 @@
                                     <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-black text-slate-800">پشتیبان‌های ابری Supabase</h3><p className="text-xs text-slate-400 mt-1">نسخه‌های دستی و تاریخی خودکار. بعد از هر ذخیره‌ی دستی، اگر از ۳۰ نسخه یا ۶۰۰ مگابایت بیشتر شود قدیمی‌ترین‌ها خودکار حذف می‌شوند.</p></div><span className="text-xs font-bold text-emerald-700">فضای خصوصی</span></div>
                                     {cloudError && <p className="mt-3 text-xs text-rose-600">{cloudError}</p>}
                                     <div className="mt-4 space-y-2">
-                                        {cloudBackups.length===0 ? <p className="text-xs text-slate-400">برای مشاهده نسخه‌ها، «دریافت فهرست ابری» را بزنید.</p> : cloudBackups.map(b=><div key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div className="text-xs"><b>{new Date(b.created_at).toLocaleString('fa-IR')}</b><div className="text-slate-400 mt-1">{(Number(b.size_bytes)/1024/1024).toFixed(2)} مگابایت · {b.app_build||'نسخه نامشخص'}</div></div><button onClick={()=>handleCloudRestore(b.id)} disabled={cloudBusy} className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">بازیابی این نسخه</button></div>)}
+                                        {cloudBackups.length===0 ? <p className="text-xs text-slate-400">برای مشاهده نسخه‌ها، «دریافت فهرست ابری» را بزنید.</p> : cloudBackups.map(b=><div key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div className="text-xs"><b>{faDateTime(new Date(b.created_at))}</b><div className="text-slate-400 mt-1">{(Number(b.size_bytes)/1024/1024).toFixed(2)} مگابایت · {b.app_build||'نسخه نامشخص'}</div></div><button onClick={()=>handleCloudRestore(b.id)} disabled={cloudBusy} className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">بازیابی این نسخه</button></div>)}
                                     </div>
                                 </div>
 
