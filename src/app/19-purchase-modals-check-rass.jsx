@@ -26,6 +26,28 @@
             </div></div>;
         };
 
+        // ورودی تاریخ شمسی؛ مقدار ذخیره‌شده مثل قبل ISO میلادی (YYYY-MM-DD) می‌ماند تا داده‌های قدیمی سازگار باشند.
+        const JalaliDateField = ({ label, value, onChange, disabled }) => {
+            const [parts, setParts] = useState(() => toJalaliInput(value ? value + 'T12:00' : ''));
+            const { jy, jm, jd } = parts;
+            const update = (patch) => {
+                const next = { ...parts, ...patch };
+                if (next.jd && Number(next.jd) > daysInJalaliMonth(next.jy, next.jm)) next.jd = daysInJalaliMonth(next.jy, next.jm);
+                setParts(next);
+                onChange(String(next.jy).length === 4 ? fromJalaliInput(next.jy, next.jm, next.jd, '12').slice(0, 10) : '');
+            };
+            const box = 'p-3 rounded-xl border border-slate-200 bg-white text-center min-w-0';
+            return <fieldset disabled={disabled} className="text-xs font-bold min-w-0 disabled:opacity-60">
+                <legend>{label} (شمسی)</legend>
+                <div className="mt-1 grid grid-cols-3 gap-2">
+                    <input aria-label="سال" inputMode="numeric" maxLength={4} placeholder="سال" value={jy} onChange={e => update({ jy: toEnglishDigits(e.target.value).replace(/\D/g, '') })} className={box}/>
+                    <select aria-label="ماه" value={jm} onChange={e => update({ jm: e.target.value })} className={box}><option value="">ماه</option>{Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}</select>
+                    <select aria-label="روز" value={jd} onChange={e => update({ jd: e.target.value })} className={box}><option value="">روز</option>{Array.from({ length: daysInJalaliMonth(jy, jm) }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}</select>
+                </div>
+                {(jy || jm || jd) && !value && <div className="mt-1 text-[10px] text-rose-600">تاریخ کامل نشده و ذخیره نمی‌شود.</div>}
+            </fieldset>;
+        };
+
         const EditPurchaseModal = ({ purchase, items, onClose, onSave }) => {
             const dialogRef = useDialogA11y(onClose);
             const received=purchase?.status==='received';
@@ -34,12 +56,12 @@
             const [expectedDate,setExpectedDate]=useState(purchase?.expectedDate||'');
             const [status,setStatus]=useState(purchase?.status||'in_transit');
             const save=()=>onSave({...purchase,supplier:supplier.trim(),date,description,priority,countAsStock,expectedDate,status});
-            return <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-[70] flex items-center justify-center p-4"><div ref={dialogRef} className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden" onClick={e=>e.stopPropagation()}>
+            return <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-[70] flex items-center justify-center p-4"><div ref={dialogRef} className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto" onClick={e=>e.stopPropagation()}>
                 <div className="p-5 border-b flex justify-between items-center"><div className="flex items-center gap-3"><div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center"><Edit3 size={16}/></div><div><h3 className="font-black text-slate-800">ویرایش خرید در راه</h3><p className="text-[10px] text-slate-400 mt-1">{received?'خرید دریافت‌شده است؛ اقلام برای جلوگیری از تغییر موجودی قفل هستند.':'اطلاعات بار، اولویت و وضعیت را ویرایش کنید.'}</p></div></div><button onClick={onClose} className="p-2 rounded-full hover:bg-slate-100 transition"><X size={18}/></button></div>
                 <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-3">
                     <label className="text-xs font-bold">فروشنده / تأمین‌کننده<input value={supplier} onChange={e=>setSupplier(e.target.value)} className="mt-1 w-full p-3 rounded-xl border border-slate-200"/></label>
                     <label className="text-xs font-bold">تاریخ<input value={date} onChange={e=>setDate(e.target.value)} className="mt-1 w-full p-3 rounded-xl border border-slate-200" dir="ltr"/></label>
-                    <label className="text-xs font-bold">تاریخ مورد انتظار<input type="date" disabled={received} value={expectedDate} onChange={e=>setExpectedDate(e.target.value)} className="mt-1 w-full p-3 rounded-xl border border-slate-200"/></label>
+                    <JalaliDateField label="تاریخ مورد انتظار" value={expectedDate} onChange={setExpectedDate} disabled={received}/>
                     <label className="text-xs font-bold">اولویت<select value={priority} onChange={e=>setPriority(e.target.value)} className="mt-1 w-full p-3 rounded-xl border border-slate-200 bg-white"><option value="urgent">فوری</option><option value="high">مهم</option><option value="normal">عادی</option><option value="low">⚪ کم</option></select></label>
                     {!received&&<label className="text-xs font-bold">وضعیت<select value={status} onChange={e=>setStatus(e.target.value)} className="mt-1 w-full p-3 rounded-xl border border-slate-200 bg-white"><option value="in_transit">در راه</option><option value="delayed">⚠ تأخیر</option><option value="cancelled">✕ لغو</option></select></label>}
                     {!received&&<label className="flex items-center gap-2 p-3 rounded-xl bg-sky-50 border border-sky-100 text-xs font-bold"><input type="checkbox" checked={countAsStock} onChange={e=>setCountAsStock(e.target.checked)}/> در محاسبه قابل‌پیش‌فروش لحاظ شود</label>}

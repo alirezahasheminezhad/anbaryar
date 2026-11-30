@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.30-backup-password';
+const APP_BUILD = '10.31-jalali-date';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -5365,7 +5365,7 @@ const MotherBagRow = ({
 // ===== مستندات برنامه =====
 // نگهداری: هر تغییری که در برنامه داده می‌شود، باید این متن هم به‌روز شود (و شماره‌ی نسخه/تاریخ بالای آن).
 // هدف: هر هوش مصنوعی یا هر فردی که این فایل را می‌بیند، در کمترین زمان بفهمد برنامه چیست و کجا را باید بخواند.
-const APP_DOCS_VERSION = 'v7.22 — ۱۴۰۵/۰۹/۰۹';
+const APP_DOCS_VERSION = 'v7.23 — ۱۴۰۵/۰۹/۰۹';
 const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار یار» (Pro Mahak Sync)
 
 نسخه‌ی مستندات: ${APP_DOCS_VERSION}
@@ -5552,6 +5552,7 @@ const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار ی
   - v7.20 (build 10.24): محدودکردن بازیابی کلید به شناسه‌ی حساب احراز هویت‌شده؛ هنگام تغییر/خروج حساب، کلید فعال حافظه پاک می‌شود تا کلید یک حساب برای حساب دیگر استفاده نشود.
   - v7.21 (build 10.29): ارسال نشست ورود در حالت popup فقط به مبدأ خود برنامه و هشدار در تأیید نسخه‌ی آفلاین؛ رد فایل بازیابیِ بدون فهرست کالا و نمایش تعداد کالا/فاکتور پیش از جایگزینی؛ بازیابی فایل AccountSwitch؛ حذف توکن ورود و شناسه‌ی دستگاه از بکاپ‌ها و ساخت شناسه‌ی تازه‌ی دستگاه؛ قفل خودکار از آخرین فعالیت؛ اصلاح service worker.
   - v7.22 (build 10.30): رمز اختیاری فایل بکاپ (ماژول 32-backup-lock). بکاپ دستی، بکاپ ابری دستی و فایل نجاتِ دانلودی قفل می‌شوند؛ همگام‌سازی و نسخه‌های خودکار ابری قفل نمی‌شوند. رمز ذخیره نمی‌شود و فراموشی آن جبران‌ناپذیر است.
+  - v7.23 (build 10.31): «تاریخ مورد انتظار» در ویرایش خرید در راه ورودی شمسی شد (ذخیره‌سازی همان ISO میلادی ماند)؛ نام فایل نجات تعویض حساب هم تاریخ شمسی دارد.
   - v7.19 (build 10.23): جداسازی رمز بازیابی ابری از رمز قفل محلی؛ مهاجرت قالب قدیمی v2 به v3، کلید تصادفی AES-GCM با key envelope، verifier مستقل با مشتق‌سازی دامنه‌ای و cache محافظت‌شده‌ی مختص هر دستگاه.
   - v7.17 (build 10.20): ورود Google پنجره‌ای با callback روی GitHub Pages، انتقال نشست به صفحه‌ی اصلی با nonce، fallback از BroadcastChannel، نمایش وضعیت اتصال/همگام‌سازی و عکس پروفایل Google در نوار بالا.
   - v7.16 (build 10.19): دکمه‌ی «چاپ کارهای باز» در یادداشت‌ها؛ همه‌ی یادداشت‌های انجام‌نشده و غیرآرشیو در یک چاپ (A4/A5، رنگی یا سیاه‌وسفید).
@@ -13257,6 +13258,77 @@ const NewPurchaseItemModal = ({
     className: "flex-1 py-3 rounded-full bg-indigo-600 text-white font-black hover:bg-indigo-700 transition"
   }, "\u0627\u0641\u0632\u0648\u062F\u0646 \u0628\u0647 \u0633\u0628\u062F"))));
 };
+
+// ورودی تاریخ شمسی؛ مقدار ذخیره‌شده مثل قبل ISO میلادی (YYYY-MM-DD) می‌ماند تا داده‌های قدیمی سازگار باشند.
+const JalaliDateField = ({
+  label,
+  value,
+  onChange,
+  disabled
+}) => {
+  const [parts, setParts] = useState(() => toJalaliInput(value ? value + 'T12:00' : ''));
+  const {
+    jy,
+    jm,
+    jd
+  } = parts;
+  const update = patch => {
+    const next = {
+      ...parts,
+      ...patch
+    };
+    if (next.jd && Number(next.jd) > daysInJalaliMonth(next.jy, next.jm)) next.jd = daysInJalaliMonth(next.jy, next.jm);
+    setParts(next);
+    onChange(String(next.jy).length === 4 ? fromJalaliInput(next.jy, next.jm, next.jd, '12').slice(0, 10) : '');
+  };
+  const box = 'p-3 rounded-xl border border-slate-200 bg-white text-center min-w-0';
+  return /*#__PURE__*/React.createElement("fieldset", {
+    disabled: disabled,
+    className: "text-xs font-bold min-w-0 disabled:opacity-60"
+  }, /*#__PURE__*/React.createElement("legend", null, label, " (\u0634\u0645\u0633\u06CC)"), /*#__PURE__*/React.createElement("div", {
+    className: "mt-1 grid grid-cols-3 gap-2"
+  }, /*#__PURE__*/React.createElement("input", {
+    "aria-label": "\u0633\u0627\u0644",
+    inputMode: "numeric",
+    maxLength: 4,
+    placeholder: "\u0633\u0627\u0644",
+    value: jy,
+    onChange: e => update({
+      jy: toEnglishDigits(e.target.value).replace(/\D/g, '')
+    }),
+    className: box
+  }), /*#__PURE__*/React.createElement("select", {
+    "aria-label": "\u0645\u0627\u0647",
+    value: jm,
+    onChange: e => update({
+      jm: e.target.value
+    }),
+    className: box
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0645\u0627\u0647"), Array.from({
+    length: 12
+  }, (_, i) => /*#__PURE__*/React.createElement("option", {
+    key: i + 1,
+    value: i + 1
+  }, i + 1))), /*#__PURE__*/React.createElement("select", {
+    "aria-label": "\u0631\u0648\u0632",
+    value: jd,
+    onChange: e => update({
+      jd: e.target.value
+    }),
+    className: box
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0631\u0648\u0632"), Array.from({
+    length: daysInJalaliMonth(jy, jm)
+  }, (_, i) => /*#__PURE__*/React.createElement("option", {
+    key: i + 1,
+    value: i + 1
+  }, i + 1)))), (jy || jm || jd) && !value && /*#__PURE__*/React.createElement("div", {
+    className: "mt-1 text-[10px] text-rose-600"
+  }, "\u062A\u0627\u0631\u06CC\u062E \u06A9\u0627\u0645\u0644 \u0646\u0634\u062F\u0647 \u0648 \u0630\u062E\u06CC\u0631\u0647 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F."));
+};
 const EditPurchaseModal = ({
   purchase,
   items,
@@ -13286,7 +13358,7 @@ const EditPurchaseModal = ({
     className: "fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-[70] flex items-center justify-center p-4"
   }, /*#__PURE__*/React.createElement("div", {
     ref: dialogRef,
-    className: "bg-white rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden",
+    className: "bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto",
     onClick: e => e.stopPropagation()
   }, /*#__PURE__*/React.createElement("div", {
     className: "p-5 border-b flex justify-between items-center"
@@ -13320,15 +13392,12 @@ const EditPurchaseModal = ({
     onChange: e => setDate(e.target.value),
     className: "mt-1 w-full p-3 rounded-xl border border-slate-200",
     dir: "ltr"
-  })), /*#__PURE__*/React.createElement("label", {
-    className: "text-xs font-bold"
-  }, "\u062A\u0627\u0631\u06CC\u062E \u0645\u0648\u0631\u062F \u0627\u0646\u062A\u0638\u0627\u0631", /*#__PURE__*/React.createElement("input", {
-    type: "date",
-    disabled: received,
+  })), /*#__PURE__*/React.createElement(JalaliDateField, {
+    label: "\u062A\u0627\u0631\u06CC\u062E \u0645\u0648\u0631\u062F \u0627\u0646\u062A\u0638\u0627\u0631",
     value: expectedDate,
-    onChange: e => setExpectedDate(e.target.value),
-    className: "mt-1 w-full p-3 rounded-xl border border-slate-200"
-  })), /*#__PURE__*/React.createElement("label", {
+    onChange: setExpectedDate,
+    disabled: received
+  }), /*#__PURE__*/React.createElement("label", {
     className: "text-xs font-bold"
   }, "\u0627\u0648\u0644\u0648\u06CC\u062A", /*#__PURE__*/React.createElement("select", {
     value: priority,
@@ -22884,7 +22953,7 @@ const AY_LIVE = (() => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'AnbarYar-AccountSwitch-' + String(label || 'old').replace(/[^\w.@-]+/g, '_') + '-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.download = 'AnbarYar-AccountSwitch-' + String(label || 'old').replace(/[^\w.@-]+/g, '_') + '-' + new Date().toLocaleDateString('fa-IR-u-nu-latn').replace(/\//g, '-') + '.json';
     document.body.appendChild(a);
     a.click();
     a.remove();
