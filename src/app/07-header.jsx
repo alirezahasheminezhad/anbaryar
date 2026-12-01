@@ -3,15 +3,18 @@
 //## ترتیب فایل‌ها در build.py مهم است؛ همه‌ی بخش‌ها یک scope مشترک دارند.
         // --- Components ---
 
-        const TopNav = ({ view, setView, items, invoices, reservedCounts, lowStockThreshold = 100, lastSaved, saveError, cloudAccount = null, cloudSyncStatus = 'idle' }) => {
+        const TopNav = ({ view, setView, items, invoices, reservedCounts, lowStockThreshold = 100, lastSaved, saveError, cloudAccount = null, cloudSyncStatus = 'idle', cloudSyncedAt = 0, backupEvents = [] }) => {
             const [moreOpen, setMoreOpen] = useState(false);
             const [cloudOpen, setCloudOpen] = useState(false);
+            const [eventsOpen, setEventsOpen] = useState(false);
+            const eventsRef = useRef(null);
             const moreRef = useRef(null);
             const cloudRef = useRef(null);
             useEffect(() => {
                 const h = (e) => {
                     if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false);
                     if (cloudRef.current && !cloudRef.current.contains(e.target)) setCloudOpen(false);
+                    if (eventsRef.current && !eventsRef.current.contains(e.target)) setEventsOpen(false);
                 };
                 document.addEventListener('mousedown', h);
                 return () => document.removeEventListener('mousedown', h);
@@ -73,6 +76,19 @@
                 const isMuted = muteUntil === -1 || muteUntil > now;
                 return isCritical && !isMuted;
             });
+            // اعلان‌های پشتیبان: رویدادهای شبانه + هشدار قدیمی‌بودن همگام‌سازی یا نبودن پشتیبان شبانه
+            const DAY_MS = 86400000;
+            const eventAlerts = [];
+            if (cloudUser && cloudSyncedAt && Date.now() - cloudSyncedAt > 2 * DAY_MS)
+                eventAlerts.push(`آخرین همگام‌سازی ابری ${toPersianDigits(Math.floor((Date.now() - cloudSyncedAt) / DAY_MS))} روز پیش بوده؛ تغییرهای بعد از آن فقط روی همین دستگاه هستند. برنامه را آنلاین باز کن.`);
+            const lastCloudflareOk = backupEvents.find(e => e.dest === 'cloudflare' && e.ok);
+            if (cloudUser && backupEvents.length && (!lastCloudflareOk || Date.now() - Date.parse(lastCloudflareOk.created_at) > 36 * 3600000))
+                eventAlerts.push('پشتیبان شبانه‌ی Cloudflare بیش از ۳۶ ساعت است انجام نشده؛ صفحه‌ی پشتیبان‌ها را بررسی کن.');
+            const newestByDest = {};
+            backupEvents.forEach(e => { if (!(e.dest in newestByDest)) newestByDest[e.dest] = e; });
+            const eventFailed = Object.values(newestByDest).some(e => !e.ok);
+            const eventsBad = eventAlerts.length > 0 || eventFailed;
+            const destName = { cloudflare: 'Cloudflare', drive: 'Google Drive', supabase: 'Supabase' };
             const moreActive = more.some(isActive) || view === 'critical';
             const iconBtn = 'relative w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-slate-600 hover:text-indigo-700 transition cursor-pointer';
 
@@ -156,6 +172,29 @@
                                     </div>
                                 )}
                             </div>
+                            {cloudUser && <div ref={eventsRef} className="relative">
+                                <button onClick={() => setEventsOpen(open => !open)} aria-haspopup="dialog" aria-expanded={eventsOpen} className={iconBtn}
+                                    aria-label={eventsBad ? 'اعلان‌های پشتیبان (نیاز به توجه)' : 'اعلان‌های پشتیبان'} title="اعلان‌های پشتیبان">
+                                    <History size={18}/>
+                                    {eventsBad && <span className="absolute top-2 left-2.5 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white"/>}
+                                </button>
+                                {eventsOpen && (
+                                    <div role="dialog" aria-label="اعلان‌های پشتیبان" dir="rtl" className="absolute left-0 top-full mt-2 w-80 max-w-[88vw] rounded-2xl bg-white border border-slate-100 shadow-xl p-3 z-50">
+                                        <p className="text-sm font-black text-slate-800 pb-2 border-b border-slate-100">اعلان‌های پشتیبان</p>
+                                        {eventAlerts.map((text, i) => <p key={i} role="alert" className="mt-2 text-[11px] font-bold leading-5 text-amber-900 bg-amber-50 border border-amber-100 rounded-xl p-2.5">{text}</p>)}
+                                        <p className="mt-2 text-[11px] text-slate-500">آخرین همگام‌سازی ابری: {cloudSyncedAt ? faDateTime(new Date(cloudSyncedAt)) : 'هنوز ثبت نشده'}</p>
+                                        <ul className="mt-2 max-h-72 overflow-y-auto space-y-1.5">
+                                            {backupEvents.length === 0 && <li className="text-[11px] text-slate-400 py-3 text-center">هنوز رویدادی ثبت نشده. پشتیبان شبانه که اجرا شود اینجا دیده می‌شود.</li>}
+                                            {backupEvents.map(e => <li key={e.id} className="flex gap-2 items-start rounded-xl bg-slate-50 p-2.5">
+                                                <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${e.ok ? 'bg-emerald-500' : 'bg-red-500'}`}/>
+                                                <span className="min-w-0 text-[11px] leading-5 text-slate-700"><b>{destName[e.dest] || e.dest}:</b> {e.ok ? '' : 'ناموفق — '}{e.text}
+                                                    <span className="block text-[10px] text-slate-400">{faDateTime(new Date(e.created_at))}</span></span>
+                                            </li>)}
+                                        </ul>
+                                        <button onClick={() => { setEventsOpen(false); setView('backup'); }} className="mt-3 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 transition">پشتیبان‌گیری و بازیابی</button>
+                                    </div>
+                                )}
+                            </div>}
                             <button onClick={() => setView('critical')} className={iconBtn} aria-label={criticalItems.length > 0 ? `بارهای بحرانی (${criticalItems.length})` : 'بارهای بحرانی'} title="بارهای بحرانی">
                                 <Bell size={18}/>
                                 {criticalItems.length > 0 && <span className="absolute top-2 left-2.5 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white"/>}

@@ -215,9 +215,9 @@ const AY_CLOUD = (() => {
         sessionPromise = (async () => {
             const sb = await client();
             const { data: { session } } = await sb.auth.getSession();
-            // ورود خودکار/ناشناس حذف شد: فقط وقتی کاربر خودش با Google یا ایمیل وارد شده باشد، ابر فعال است.
+            // ورود خودکار/ناشناس حذف شد: فقط وقتی کاربر خودش با Google وارد شده باشد، ابر فعال است.
             if (!session?.access_token) {
-                const err = new Error('برای استفاده از فضای ابری ابتدا با Google یا ایمیل وارد شو.');
+                const err = new Error('برای استفاده از فضای ابری ابتدا با Google وارد شو.');
                 err.code = 'NOT_SIGNED_IN';
                 throw err;
             }
@@ -445,6 +445,13 @@ const AY_CLOUD = (() => {
             }});
         },
         list: async () => await call('list'),
+        // رویدادهای پشتیبان شبانه؛ فقط رویدادهای حساب خودت (RLS).
+        events: async () => {
+            const sb = await client(); await session();
+            const { data, error } = await sb.from('anbaryar_backup_events').select('id,dest,ok,text,created_at').order('created_at', { ascending: false }).limit(30);
+            if (error) throw error;
+            return data || [];
+        },
         account: async () => {
             const sb = await client();
             let current;
@@ -473,15 +480,6 @@ const AY_CLOUD = (() => {
         },
         linkGoogle: async () => await oauth('google', false),
         signInGoogle: async () => await oauth('google', false),
-        signInEmail: async (email) => {
-            const sb = await client();
-            const { data, error } = await sb.auth.signInWithOtp({
-                email,
-                options: { emailRedirectTo: AY_CLOUD_SITE_URL, shouldCreateUser: true }
-            });
-            if (error) throw error;
-            return data;
-        },
         syncMeta: async () => await call('sync-meta'),
         syncGet: async () => {
             const response = await callRaw('sync-get');

@@ -104,11 +104,14 @@ export async function driveSync(env, owner, today, { fresh, step = () => {} } = 
   if (!folder) folder = (await (await call(token, API + '/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: FOLDER, mimeType: 'application/vnd.google-apps.folder' }) })).json()).id;
   const existing = (await list(token, inFolder(folder))).find((f) => f.name === name);
   const uploaded = !existing || (!!existing.sha256Checksum && existing.sha256Checksum !== await sha256(body));
+  let freed = 0;
   if (uploaded) {
     // اگر حساب گوگل رو به پر شدن است، پیش از آپلود جا باز می‌شود؛ فقط از فایل‌های خود برنامه و با حفظ ۷ نسخه‌ی آخر.
     const { used, limit } = await quota(token);
     const mine = (await list(token, inFolder(folder))).filter((f) => /^AnbarYar-\d{4}-\d\d-\d\d\./.test(f.name)).sort((a, b) => b.name.localeCompare(a.name));
-    for (const f of spaceSurplus(mine, used, limit, 7, 3)) await call(token, `${API}/files/${f.id}`, { method: 'DELETE' });
+    const surplus = spaceSurplus(mine, used, limit, 7, 3);
+    for (const f of surplus) await call(token, `${API}/files/${f.id}`, { method: 'DELETE' });
+    freed = surplus.length;
     step(70, 'آپلود در Google Drive');
     const start = await call(token, `https://www.googleapis.com/upload/drive/v3/files${existing ? '/' + existing.id : ''}?uploadType=resumable`, {
       method: existing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
@@ -118,7 +121,7 @@ export async function driveSync(env, owner, today, { fresh, step = () => {} } = 
     // حذف قدیمی‌ها فقط بعد از آپلود موفق
     for (const f of driveSurplus(await list(token, inFolder(folder))).slice(0, 10)) await call(token, `${API}/files/${f.id}`, { method: 'DELETE' });
   }
-  return { name, uploaded };
+  return { name, uploaded, freed };
 }
 
 // وضعیت برای صفحه: فضای حساب و فهرست فایل‌ها با نتیجه‌ی مقایسه‌ی اثر انگشت با نسخه‌های Cloudflare.

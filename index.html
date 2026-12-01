@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.37-space-cleanup';
+const APP_BUILD = '10.38-notifications';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -3283,16 +3283,21 @@ const TopNav = ({
   lastSaved,
   saveError,
   cloudAccount = null,
-  cloudSyncStatus = 'idle'
+  cloudSyncStatus = 'idle',
+  cloudSyncedAt = 0,
+  backupEvents = []
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const eventsRef = useRef(null);
   const moreRef = useRef(null);
   const cloudRef = useRef(null);
   useEffect(() => {
     const h = e => {
       if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false);
       if (cloudRef.current && !cloudRef.current.contains(e.target)) setCloudOpen(false);
+      if (eventsRef.current && !eventsRef.current.contains(e.target)) setEventsOpen(false);
     };
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
@@ -3374,6 +3379,23 @@ const TopNav = ({
     const isMuted = muteUntil === -1 || muteUntil > now;
     return isCritical && !isMuted;
   });
+  // اعلان‌های پشتیبان: رویدادهای شبانه + هشدار قدیمی‌بودن همگام‌سازی یا نبودن پشتیبان شبانه
+  const DAY_MS = 86400000;
+  const eventAlerts = [];
+  if (cloudUser && cloudSyncedAt && Date.now() - cloudSyncedAt > 2 * DAY_MS) eventAlerts.push(`آخرین همگام‌سازی ابری ${toPersianDigits(Math.floor((Date.now() - cloudSyncedAt) / DAY_MS))} روز پیش بوده؛ تغییرهای بعد از آن فقط روی همین دستگاه هستند. برنامه را آنلاین باز کن.`);
+  const lastCloudflareOk = backupEvents.find(e => e.dest === 'cloudflare' && e.ok);
+  if (cloudUser && backupEvents.length && (!lastCloudflareOk || Date.now() - Date.parse(lastCloudflareOk.created_at) > 36 * 3600000)) eventAlerts.push('پشتیبان شبانه‌ی Cloudflare بیش از ۳۶ ساعت است انجام نشده؛ صفحه‌ی پشتیبان‌ها را بررسی کن.');
+  const newestByDest = {};
+  backupEvents.forEach(e => {
+    if (!(e.dest in newestByDest)) newestByDest[e.dest] = e;
+  });
+  const eventFailed = Object.values(newestByDest).some(e => !e.ok);
+  const eventsBad = eventAlerts.length > 0 || eventFailed;
+  const destName = {
+    cloudflare: 'Cloudflare',
+    drive: 'Google Drive',
+    supabase: 'Supabase'
+  };
   const moreActive = more.some(isActive) || view === 'critical';
   const iconBtn = 'relative w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-slate-600 hover:text-indigo-700 transition cursor-pointer';
   return /*#__PURE__*/React.createElement("header", {
@@ -3496,7 +3518,53 @@ const TopNav = ({
       setView('backup');
     },
     className: "w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-3 transition"
-  }, isGoogleConnected ? 'مدیریت اتصال و همگام‌سازی' : 'اتصال Google و تنظیمات ابری'))), /*#__PURE__*/React.createElement("button", {
+  }, isGoogleConnected ? 'مدیریت اتصال و همگام‌سازی' : 'اتصال Google و تنظیمات ابری'))), cloudUser && /*#__PURE__*/React.createElement("div", {
+    ref: eventsRef,
+    className: "relative"
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => setEventsOpen(open => !open),
+    "aria-haspopup": "dialog",
+    "aria-expanded": eventsOpen,
+    className: iconBtn,
+    "aria-label": eventsBad ? 'اعلان‌های پشتیبان (نیاز به توجه)' : 'اعلان‌های پشتیبان',
+    title: "\u0627\u0639\u0644\u0627\u0646\u200C\u0647\u0627\u06CC \u067E\u0634\u062A\u06CC\u0628\u0627\u0646"
+  }, /*#__PURE__*/React.createElement(History, {
+    size: 18
+  }), eventsBad && /*#__PURE__*/React.createElement("span", {
+    className: "absolute top-2 left-2.5 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white"
+  })), eventsOpen && /*#__PURE__*/React.createElement("div", {
+    role: "dialog",
+    "aria-label": "\u0627\u0639\u0644\u0627\u0646\u200C\u0647\u0627\u06CC \u067E\u0634\u062A\u06CC\u0628\u0627\u0646",
+    dir: "rtl",
+    className: "absolute left-0 top-full mt-2 w-80 max-w-[88vw] rounded-2xl bg-white border border-slate-100 shadow-xl p-3 z-50"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "text-sm font-black text-slate-800 pb-2 border-b border-slate-100"
+  }, "\u0627\u0639\u0644\u0627\u0646\u200C\u0647\u0627\u06CC \u067E\u0634\u062A\u06CC\u0628\u0627\u0646"), eventAlerts.map((text, i) => /*#__PURE__*/React.createElement("p", {
+    key: i,
+    role: "alert",
+    className: "mt-2 text-[11px] font-bold leading-5 text-amber-900 bg-amber-50 border border-amber-100 rounded-xl p-2.5"
+  }, text)), /*#__PURE__*/React.createElement("p", {
+    className: "mt-2 text-[11px] text-slate-500"
+  }, "\u0622\u062E\u0631\u06CC\u0646 \u0647\u0645\u06AF\u0627\u0645\u200C\u0633\u0627\u0632\u06CC \u0627\u0628\u0631\u06CC: ", cloudSyncedAt ? faDateTime(new Date(cloudSyncedAt)) : 'هنوز ثبت نشده'), /*#__PURE__*/React.createElement("ul", {
+    className: "mt-2 max-h-72 overflow-y-auto space-y-1.5"
+  }, backupEvents.length === 0 && /*#__PURE__*/React.createElement("li", {
+    className: "text-[11px] text-slate-400 py-3 text-center"
+  }, "\u0647\u0646\u0648\u0632 \u0631\u0648\u06CC\u062F\u0627\u062F\u06CC \u062B\u0628\u062A \u0646\u0634\u062F\u0647. \u067E\u0634\u062A\u06CC\u0628\u0627\u0646 \u0634\u0628\u0627\u0646\u0647 \u06A9\u0647 \u0627\u062C\u0631\u0627 \u0634\u0648\u062F \u0627\u06CC\u0646\u062C\u0627 \u062F\u06CC\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F."), backupEvents.map(e => /*#__PURE__*/React.createElement("li", {
+    key: e.id,
+    className: "flex gap-2 items-start rounded-xl bg-slate-50 p-2.5"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: `mt-1.5 w-2 h-2 rounded-full shrink-0 ${e.ok ? 'bg-emerald-500' : 'bg-red-500'}`
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "min-w-0 text-[11px] leading-5 text-slate-700"
+  }, /*#__PURE__*/React.createElement("b", null, destName[e.dest] || e.dest, ":"), " ", e.ok ? '' : 'ناموفق — ', e.text, /*#__PURE__*/React.createElement("span", {
+    className: "block text-[10px] text-slate-400"
+  }, faDateTime(new Date(e.created_at))))))), /*#__PURE__*/React.createElement("button", {
+    onClick: () => {
+      setEventsOpen(false);
+      setView('backup');
+    },
+    className: "mt-3 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 transition"
+  }, "\u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u200C\u06AF\u06CC\u0631\u06CC \u0648 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC"))), /*#__PURE__*/React.createElement("button", {
     onClick: () => setView('critical'),
     className: iconBtn,
     "aria-label": criticalItems.length > 0 ? `بارهای بحرانی (${criticalItems.length})` : 'بارهای بحرانی',
@@ -5365,7 +5433,7 @@ const MotherBagRow = ({
 // ===== مستندات برنامه =====
 // نگهداری: هر تغییری که در برنامه داده می‌شود، باید این متن هم به‌روز شود (و شماره‌ی نسخه/تاریخ بالای آن).
 // هدف: هر هوش مصنوعی یا هر فردی که این فایل را می‌بیند، در کمترین زمان بفهمد برنامه چیست و کجا را باید بخواند.
-const APP_DOCS_VERSION = 'v7.29 — ۱۴۰۵/۰۹/۱۰';
+const APP_DOCS_VERSION = 'v7.30 — ۱۴۰۵/۰۹/۱۱';
 const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار یار» (Pro Mahak Sync)
 
 نسخه‌ی مستندات: ${APP_DOCS_VERSION}
@@ -5553,6 +5621,7 @@ const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار ی
   - v7.21 (build 10.29): ارسال نشست ورود در حالت popup فقط به مبدأ خود برنامه و هشدار در تأیید نسخه‌ی آفلاین؛ رد فایل بازیابیِ بدون فهرست کالا و نمایش تعداد کالا/فاکتور پیش از جایگزینی؛ بازیابی فایل AccountSwitch؛ حذف توکن ورود و شناسه‌ی دستگاه از بکاپ‌ها و ساخت شناسه‌ی تازه‌ی دستگاه؛ قفل خودکار از آخرین فعالیت؛ اصلاح service worker.
   - v7.22 (build 10.30): رمز اختیاری فایل بکاپ (ماژول 32-backup-lock). بکاپ دستی، بکاپ ابری دستی و فایل نجاتِ دانلودی قفل می‌شوند؛ همگام‌سازی و نسخه‌های خودکار ابری قفل نمی‌شوند. رمز ذخیره نمی‌شود و فراموشی آن جبران‌ناپذیر است.
   - v7.29 (build 10.37): فضای Supabase در صفحه‌ی پشتیبان؛ پاک‌سازی خودکار بر اساس فضا (از ۸۵٪، کم‌کم از قدیمی‌ترین‌ها) در Supabase، Cloudflare و Google Drive.
+  - v7.30 (build 10.38): اعلان‌های پشتیبان کنار آیکن ابر (رویداد هر مقصد، هشدار همگام‌سازی قدیمی و پشتیبان شبانه‌ی کهنه)؛ ورود فقط با Google (ورود با ایمیل حذف شد)؛ دکمه‌ی «آزمایش رمز» برای فایل بکاپ؛ پشتیبان شبانه همیشه تازه گرفته می‌شود.
   - v7.28 (build 10.36): صفحه‌ی پشتیبان Cloudflare بازطراحی شد (درصد پیشرفت، فضای مصرفی، زمان‌بندی، مقایسه‌ی نسخه‌ها)؛ دکمه‌ی دستی نسخه‌ی امروز را با آخرین داده در Cloudflare و Drive جایگزین می‌کند.
   - v7.27 (build 10.35): صفحه‌ی حریم خصوصی (privacy.html) برای انتشار برنامه در Google؛ service worker فقط خود برنامه را به‌جای index کش می‌کند.
   - v7.26 (build 10.34): پلن دوم پشتیبان در Google Drive (از صفحه‌ی دانلود Cloudflare وصل می‌شود)؛ بازیابی فایل فشرده‌ی gz.
@@ -18811,6 +18880,11 @@ const BackupLockCard = ({
   }];
   const submit = async v => {
     if (mode !== 'set') await unlockBackupPrivateKey(lock, v.current || '');
+    if (mode === 'test') {
+      toast.show('رمز درست است ✅');
+      setMode(null);
+      return;
+    }
     if (mode === 'remove') {
       onChange(null);
       toast.show('رمز بکاپ برداشته شد.');
@@ -18843,6 +18917,9 @@ const BackupLockCard = ({
   }, "\u0627\u06AF\u0631 \u0631\u0645\u0632 \u0631\u0627 \u0641\u0631\u0627\u0645\u0648\u0634 \u06A9\u0646\u06CC\u060C \u0628\u06A9\u0627\u067E\u200C\u0647\u0627\u06CC \u0642\u0641\u0644\u200C\u0634\u062F\u0647 \u0628\u0627\u0632 \u0646\u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0622\u0646 \u0631\u0627 \u062C\u0627\u06CC \u0627\u0645\u0646 \u0646\u06AF\u0647 \u062F\u0627\u0631. \u0628\u0639\u062F \u0627\u0632 \u062A\u063A\u06CC\u06CC\u0631 \u0631\u0645\u0632\u060C \u0628\u06A9\u0627\u067E\u200C\u0647\u0627\u06CC \u0642\u062F\u06CC\u0645\u06CC \u0647\u0645\u0686\u0646\u0627\u0646 \u0631\u0645\u0632 \u0642\u062F\u06CC\u0645\u06CC \u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0646\u062F."), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap gap-2 mt-4"
   }, lock ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    onClick: () => setMode('test'),
+    className: button
+  }, "\u0622\u0632\u0645\u0627\u06CC\u0634 \u0631\u0645\u0632"), /*#__PURE__*/React.createElement("button", {
     onClick: () => setMode('change'),
     className: button
   }, "\u062A\u063A\u06CC\u06CC\u0631 \u0631\u0645\u0632"), /*#__PURE__*/React.createElement("button", {
@@ -18856,7 +18933,7 @@ const BackupLockCard = ({
     className: "rounded-full bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white"
   }, "\u062A\u0639\u06CC\u06CC\u0646 \u0631\u0645\u0632 \u0628\u06A9\u0627\u067E")), mode && /*#__PURE__*/React.createElement(BackupPasswordDialog, {
     key: mode,
-    title: mode === 'set' ? 'تعیین رمز بکاپ' : mode === 'change' ? 'تغییر رمز بکاپ' : 'برداشتن رمز بکاپ',
+    title: mode === 'set' ? 'تعیین رمز بکاپ' : mode === 'test' ? 'آزمایش رمز بکاپ' : mode === 'change' ? 'تغییر رمز بکاپ' : 'برداشتن رمز بکاپ',
     fields: mode === 'set' ? fresh : mode === 'change' ? [current, ...fresh] : [current],
     submitLabel: "\u062B\u0628\u062A",
     onSubmit: submit,
@@ -18887,10 +18964,41 @@ const App = () => {
   const [cloudError, setCloudError] = useState('');
   const [cloudAccount, setCloudAccount] = useState(null);
   const [cloudSyncStatus, setCloudSyncStatus] = useState('idle');
+  const [cloudSyncedAt, setCloudSyncedAt] = useState(() => {
+    try {
+      return Number(localStorage.getItem('anbary_cloud_last_ok')) || 0;
+    } catch (_) {
+      return 0;
+    }
+  });
+  const [backupEvents, setBackupEvents] = useState([]);
+  useEffect(() => {
+    if (cloudSyncStatus !== 'synced') return;
+    const now = Date.now();
+    setCloudSyncedAt(now);
+    try {
+      localStorage.setItem('anbary_cloud_last_ok', String(now));
+    } catch (_) {}
+  }, [cloudSyncStatus]);
+  // اعلان‌های پشتیبان شبانه: هنگام ورود و هر ۱۰ دقیقه؛ نبودن شبکه یا ورود بی‌صدا نادیده گرفته می‌شود.
+  useEffect(() => {
+    if (!cloudAccount?.user) {
+      setBackupEvents([]);
+      return;
+    }
+    let alive = true;
+    const load = () => AY_CLOUD.events().then(rows => {
+      if (alive) setBackupEvents(rows);
+    }).catch(() => {});
+    load();
+    const timer = setInterval(load, 600000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [cloudAccount?.user?.id]);
   const [cloudSyncRevision, setCloudSyncRevision] = useState(() => Number(localStorage.getItem('anbary_cloud_sync_revision') || 0));
   const [cloudSyncConflict, setCloudSyncConflict] = useState(null);
-  const [cloudEmail, setCloudEmail] = useState('');
-  const [cloudEmailSent, setCloudEmailSent] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [editingItem, setEditingItem] = useState(null);
   const [historyItem, setHistoryItem] = useState(null);
@@ -20899,28 +21007,6 @@ const App = () => {
       setCloudBusy(false);
     }
   };
-  const handleCloudEmailLogin = async () => {
-    if (window.location.protocol === 'file:') {
-      setCloudError('ورود با ایمیل از نسخه وب انجام می‌شود؛ در فایل آفلاین برای ورود ابری از اتصال گوگل استفاده کن.');
-      return;
-    }
-    const email = String(cloudEmail || '').trim();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setCloudError('یک نشانی ایمیل معتبر وارد کنید.');
-      return;
-    }
-    try {
-      setCloudBusy(true);
-      setCloudError('');
-      await AY_CLOUD.signInEmail(email);
-      setCloudEmailSent(true);
-      toast.show('لینک ورود به ایمیل شما ارسال شد؛ صندوق ورودی و پوشه‌ی Spam را بررسی کنید.');
-    } catch (err) {
-      setCloudError(err?.message || 'ارسال لینک ورود ایمیلی ناموفق بود.');
-    } finally {
-      setCloudBusy(false);
-    }
-  };
   useEffect(() => {
     if (view === 'backup') refreshCloudBackups();
   }, [view]);
@@ -21267,7 +21353,9 @@ const App = () => {
     lastSaved: lastSaved,
     saveError: saveError,
     cloudAccount: cloudAccount,
-    cloudSyncStatus: cloudSyncStatus
+    cloudSyncStatus: cloudSyncStatus,
+    cloudSyncedAt: cloudSyncedAt,
+    backupEvents: backupEvents
   }), /*#__PURE__*/React.createElement("main", {
     className: "flex-1 min-h-0 overflow-y-auto px-4 md:px-8 pb-8"
   }, /*#__PURE__*/React.createElement("div", {
@@ -21620,7 +21708,7 @@ const App = () => {
     className: `text-xs font-bold px-3 py-1.5 rounded-full ${cloudAccount?.user ? 'text-emerald-700 bg-emerald-50' : 'text-amber-700 bg-amber-50'}`
   }, cloudAccount?.user ? 'وارد شده' : 'وارد نشده')), /*#__PURE__*/React.createElement("p", {
     className: "mt-3 text-xs text-slate-500"
-  }, "\u0647\u0631 \u0627\u06CC\u0645\u06CC\u0644\u06CC \u06A9\u0647 \u0628\u0627 \u0622\u0646 \u0648\u0627\u0631\u062F \u0634\u0648\u06CC\u060C \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0647\u0645\u0627\u0646 \u0627\u06CC\u0645\u06CC\u0644 \u062F\u0631 \u0647\u0645\u0647\u200C\u06CC \u062F\u0633\u062A\u06AF\u0627\u0647\u200C\u0647\u0627 \u0645\u06CC\u200C\u0622\u06CC\u062F \u0648 \u0622\u062E\u0631\u06CC\u0646 \u0630\u062E\u06CC\u0631\u0647 \u0647\u0645\u06CC\u0634\u0647 \u062F\u0631 \u0641\u0636\u0627\u06CC \u0627\u0628\u0631\u06CC \u0645\u06CC\u200C\u0645\u0627\u0646\u062F. \u0628\u062F\u0648\u0646 \u0648\u0631\u0648\u062F\u060C \u0628\u0631\u0646\u0627\u0645\u0647 \u0641\u0642\u0637 \u0631\u0648\u06CC \u0647\u0645\u06CC\u0646 \u062F\u0633\u062A\u06AF\u0627\u0647 \u06A9\u0627\u0631 \u0645\u06CC\u200C\u06A9\u0646\u062F."), /*#__PURE__*/React.createElement("div", {
+  }, "\u0647\u0631 \u062D\u0633\u0627\u0628 Google \u06A9\u0647 \u0628\u0627 \u0622\u0646 \u0648\u0627\u0631\u062F \u0634\u0648\u06CC\u060C \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0647\u0645\u0627\u0646 \u0627\u06CC\u0645\u06CC\u0644 \u062F\u0631 \u0647\u0645\u0647\u200C\u06CC \u062F\u0633\u062A\u06AF\u0627\u0647\u200C\u0647\u0627 \u0645\u06CC\u200C\u0622\u06CC\u062F \u0648 \u0622\u062E\u0631\u06CC\u0646 \u0630\u062E\u06CC\u0631\u0647 \u0647\u0645\u06CC\u0634\u0647 \u062F\u0631 \u0641\u0636\u0627\u06CC \u0627\u0628\u0631\u06CC \u0645\u06CC\u200C\u0645\u0627\u0646\u062F. \u0628\u062F\u0648\u0646 \u0648\u0631\u0648\u062F\u060C \u0628\u0631\u0646\u0627\u0645\u0647 \u0641\u0642\u0637 \u0631\u0648\u06CC \u0647\u0645\u06CC\u0646 \u062F\u0633\u062A\u06AF\u0627\u0647 \u06A9\u0627\u0631 \u0645\u06CC\u200C\u06A9\u0646\u062F."), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap gap-2 mt-4"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: handleCloudGoogleLogin,
@@ -21631,29 +21719,6 @@ const App = () => {
     disabled: cloudBusy,
     className: "rounded-full border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold text-rose-700 disabled:opacity-50"
   }, "\u062E\u0631\u0648\u062C \u0627\u0632 \u062D\u0633\u0627\u0628")), /*#__PURE__*/React.createElement("div", {
-    className: "mt-5 border-t border-slate-100 pt-4"
-  }, /*#__PURE__*/React.createElement("label", {
-    className: "block text-xs font-bold text-slate-700 mb-2"
-  }, "\u0648\u0631\u0648\u062F \u0628\u0627 \u0627\u06CC\u0645\u06CC\u0644"), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap gap-2"
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "email",
-    dir: "ltr",
-    autoComplete: "email",
-    value: cloudEmail,
-    onChange: e => {
-      setCloudEmail(e.target.value);
-      setCloudEmailSent(false);
-    },
-    placeholder: "name@example.com",
-    className: "min-w-[220px] flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-400"
-  }), /*#__PURE__*/React.createElement("button", {
-    onClick: handleCloudEmailLogin,
-    disabled: cloudBusy,
-    className: "rounded-full bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50"
-  }, cloudBusy ? 'در حال ارسال...' : 'ارسال لینک ورود')), cloudEmailSent && /*#__PURE__*/React.createElement("p", {
-    className: "mt-2 text-xs text-emerald-700"
-  }, "\u0644\u06CC\u0646\u06A9 \u0648\u0631\u0648\u062F \u0627\u0631\u0633\u0627\u0644 \u0634\u062F. \u0631\u0648\u06CC \u0647\u0645\u0627\u0646 \u062F\u0633\u062A\u06AF\u0627\u0647 \u0648 \u0645\u0631\u0648\u0631\u06AF\u0631\u06CC \u06A9\u0647 \u0628\u0631\u0646\u0627\u0645\u0647 \u0631\u0627 \u0628\u0627\u0632 \u06A9\u0631\u062F\u0647\u200C\u0627\u06CC\u060C \u0644\u06CC\u0646\u06A9 \u0627\u06CC\u0645\u06CC\u0644 \u0631\u0627 \u0628\u0627\u0632 \u06A9\u0646.")), /*#__PURE__*/React.createElement("div", {
     className: "mt-5 border-t border-slate-100 pt-4"
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap items-center justify-between gap-2"
@@ -22160,9 +22225,9 @@ const AY_CLOUD = (() => {
           session
         }
       } = await sb.auth.getSession();
-      // ورود خودکار/ناشناس حذف شد: فقط وقتی کاربر خودش با Google یا ایمیل وارد شده باشد، ابر فعال است.
+      // ورود خودکار/ناشناس حذف شد: فقط وقتی کاربر خودش با Google وارد شده باشد، ابر فعال است.
       if (!session?.access_token) {
-        const err = new Error('برای استفاده از فضای ابری ابتدا با Google یا ایمیل وارد شو.');
+        const err = new Error('برای استفاده از فضای ابری ابتدا با Google وارد شو.');
         err.code = 'NOT_SIGNED_IN';
         throw err;
       }
@@ -22467,6 +22532,19 @@ const AY_CLOUD = (() => {
       });
     },
     list: async () => await call('list'),
+    // رویدادهای پشتیبان شبانه؛ فقط رویدادهای حساب خودت (RLS).
+    events: async () => {
+      const sb = await client();
+      await session();
+      const {
+        data,
+        error
+      } = await sb.from('anbaryar_backup_events').select('id,dest,ok,text,created_at').order('created_at', {
+        ascending: false
+      }).limit(30);
+      if (error) throw error;
+      return data || [];
+    },
     account: async () => {
       const sb = await client();
       let current;
@@ -22514,21 +22592,6 @@ const AY_CLOUD = (() => {
     },
     linkGoogle: async () => await oauth('google', false),
     signInGoogle: async () => await oauth('google', false),
-    signInEmail: async email => {
-      const sb = await client();
-      const {
-        data,
-        error
-      } = await sb.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: AY_CLOUD_SITE_URL,
-          shouldCreateUser: true
-        }
-      });
-      if (error) throw error;
-      return data;
-    },
     syncMeta: async () => await call('sync-meta'),
     syncGet: async () => {
       const response = await callRaw('sync-get');

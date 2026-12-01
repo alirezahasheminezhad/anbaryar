@@ -8,8 +8,8 @@ const DAY = 86400;
 const KV_LIMIT = 1024 ** 3; // سقف رایگان Workers KV
 const day = () => new Date(Date.now() + 3.5 * 3600 * 1000).toISOString().slice(0, 10); // تاریخ تهران
 const shamsi = (iso) => new Date(iso).toLocaleString('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', dateStyle: 'medium', timeStyle: 'short' });
-const exportCall = async (env, query) => {
-  const res = await fetch(env.EXPORT_URL + query, { method: 'POST', headers: { 'x-ay-offsite-token': env.EXPORT_TOKEN } });
+const exportCall = async (env, query, body) => {
+  const res = await fetch(env.EXPORT_URL + query, { method: 'POST', headers: { 'x-ay-offsite-token': env.EXPORT_TOKEN, ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
   if (!res.ok) throw new Error('export ' + res.status);
   return res;
 };
@@ -31,17 +31,36 @@ export async function pruneKv(env, limit = KV_LIMIT) {
   return remove.length;
 }
 
+// رویدادهای قابل‌نمایش در اعلان‌های برنامه؛ هر رویداد به حساب صاحبش می‌رود.
+const MB = (n) => (n / 1048576).toFixed(1);
+export function eventsFor(results, owners) {
+  const events = [];
+  const add = (owner, dest, ok, text) => owner && text && events.push({ owner, dest, ok, text });
+  for (const r of results) {
+    if (r.owner && !r.skipped) add(r.owner, 'cloudflare', r.ok, r.ok ? `نسخه‌ی Cloudflare ذخیره شد (${MB(r.size)} مگابایت، ${r.locked ? 'رمزدار' : 'بدون رمز'})` : r.error);
+    else if (r.drive) {
+      add(owners[0], 'drive', r.ok, r.ok ? (r.skipped ? 'نسخه‌ی Google Drive از قبل به‌روز بود' : `در Google Drive ذخیره شد: ${r.drive}`) : r.error);
+      if (r.freed) add(owners[0], 'drive', true, `${r.freed} نسخه‌ی قدیمی Google Drive برای باز شدن جا پاک شد`);
+    } else if (r.cleanup) {
+      if (!r.ok) add(owners[0], r.cleanup, false, r.error);
+      else if (r.removed) add(owners[0], r.cleanup, true, `${r.removed} نسخه‌ی قدیمی ${r.cleanup === 'supabase' ? 'Supabase' : 'Cloudflare'} برای باز شدن جا پاک شد`);
+    }
+  }
+  return events;
+}
+
 // force (دکمه‌ی دستی): نسخه‌ی امروز با داده‌ی تازه جایگزین می‌شود. step: گزارش درصد پیشرفت.
 export async function runBackup(env, { force = false, step = () => {} } = {}) {
   const today = day();
   const results = [];
+  let owners = [];
   let fresh; // نسخه‌ی تازه‌ی حساب اول؛ مستقیم به Drive می‌رود چون KV ممکن است چند ثانیه عقب باشد
   try {
     step(5, 'اتصال به سرور اصلی');
-    const { owners } = await (await exportCall(env, '')).json();
+    owners = (await (await exportCall(env, '')).json()).owners;
     if (!owners.length) throw new Error('no owners');
     // شکست پاک‌سازی نباید جلوی پشتیبان‌گیری را بگیرد.
-    try { await pruneKv(env); } catch (e) { results.push({ ok: false, error: 'پاک‌سازی Cloudflare: ' + String(e.message || e) }); }
+    try { results.push({ ok: true, skipped: true, cleanup: 'cloudflare', removed: await pruneKv(env) }); } catch (e) { results.push({ ok: false, cleanup: 'cloudflare', error: 'پاک‌سازی Cloudflare: ' + String(e.message || e) }); }
     for (const [index, owner] of owners.entries()) {
       const at = (part) => 10 + Math.round(((index + part) / owners.length) * 45);
       try {
@@ -68,13 +87,15 @@ export async function runBackup(env, { force = false, step = () => {} } = {}) {
     // فقط حساب اول (قدیمی‌ترین = مالک) به Drive می‌رود؛ شکست آن کپی Cloudflare را خراب نمی‌کند.
     try {
       const drive = await driveSync(env, owners[0], today, { fresh, step });
-      if (drive) results.push({ drive: drive.name, ok: true, skipped: !drive.uploaded });
+      if (drive) results.push({ drive: drive.name, ok: true, skipped: !drive.uploaded, freed: drive.freed });
     } catch (e) { results.push({ drive: true, ok: false, error: 'Google Drive: ' + String(e.message || e) }); }
     try {
       const { removed } = await (await exportCall(env, '?cleanup=1')).json();
-      results.push({ ok: true, skipped: !removed, removed });
-    } catch (e) { results.push({ ok: false, error: 'پاک‌سازی Supabase: ' + String(e.message || e) }); }
+      results.push({ ok: true, skipped: !removed, cleanup: 'supabase', removed });
+    } catch (e) { results.push({ ok: false, cleanup: 'supabase', error: 'پاک‌سازی Supabase: ' + String(e.message || e) }); }
   } catch (e) { results.push({ ok: false, error: String(e.message || e) }); }
+  const events = eventsFor(results, owners);
+  if (events.length) try { await exportCall(env, '?event=1', { items: events }); } catch (_) { /* اعلان نرسید؛ پشتیبان خراب نمی‌شود */ }
   const ok = results.every((r) => r.ok);
   if (!(ok && results.every((r) => r.skipped))) await env.BACKUPS.put('status', JSON.stringify({ at: new Date().toISOString(), ok, results }));
   if (!ok) throw new Error('backup failed: ' + results.map((r) => r.error).filter(Boolean).join(', '));
@@ -122,7 +143,16 @@ function runStream(env, ctx) {
 }
 
 export default {
-  async scheduled(_event, env, ctx) { ctx.waitUntil(runBackup(env)); },
+  // شبانه همیشه نسخه‌ی تازه می‌گیرد (حتی اگر امروز دستی گرفته شده)؛ اجرای ۰۳:۰۰ فقط اگر اجرای ۰۲:۰۰ موفق نبوده.
+  async scheduled(event, env, ctx) {
+    const retry = new Date(event.scheduledTime).getUTCHours() === 23;
+    ctx.waitUntil((async () => {
+      const mark = await env.BACKUPS.get('nightly', 'json');
+      if (retry && mark?.ok && mark.day === day()) return;
+      let ok = false;
+      try { await runBackup(env, { force: true }); ok = true; } finally { await env.BACKUPS.put('nightly', JSON.stringify({ day: day(), ok })); }
+    })());
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!env.DOWNLOAD_KEY || env.DOWNLOAD_KEY.length < 16) return note('کلید دانلود هنوز تنظیم نشده است. در Cloudflare یک Secret به نام <b dir="ltr">DOWNLOAD_KEY</b> با حداقل ۱۶ کاراکتر بسازید.', 503);

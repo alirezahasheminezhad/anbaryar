@@ -18,6 +18,22 @@ Deno.serve(async (req: Request) => {
   const params = new URL(req.url).searchParams;
   const owner = params.get("owner");
 
+  if (params.has("event")) {
+    const body = await req.json().catch(() => null);
+    const rows = (Array.isArray(body?.items) ? body.items : []).slice(0, 12)
+      .filter((e: { owner?: unknown; text?: unknown }) => /^[0-9a-f-]{36}$/.test(String(e?.owner)) && typeof e.text === "string")
+      .map((e: { owner: string; dest: unknown; ok: unknown; text: string }) => ({ owner_id: e.owner, dest: String(e.dest).slice(0, 20), ok: !!e.ok, text: e.text.slice(0, 200) }));
+    if (rows.length) {
+      const { error: insertError } = await admin.from("anbaryar_backup_events").insert(rows);
+      if (insertError) return json({ error: "Could not save events" }, 500);
+      for (const id of new Set(rows.map((r: { owner_id: string }) => r.owner_id))) { // فقط ۶۰ رویداد آخر هر حساب می‌ماند
+        const { data: old } = await admin.from("anbaryar_backup_events").select("id").eq("owner_id", id).order("created_at", { ascending: false }).range(60, 300);
+        if (old?.length) await admin.from("anbaryar_backup_events").delete().in("id", old.map((r: { id: number }) => r.id));
+      }
+    }
+    return json({ saved: rows.length });
+  }
+
   if (params.has("usage") || params.has("cleanup")) {
     // shortcut: حداکثر ۱۰۰۰ ردیف؛ با سقف‌های نگه‌داری فعلی هر حساب کمتر از ۵۰ ردیف دارد
     const { data: files, error: listError } = await admin.from("anbaryar_backup_files")

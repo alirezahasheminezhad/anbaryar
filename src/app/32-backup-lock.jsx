@@ -89,6 +89,7 @@
             const fresh = [{ key: 'next', label: 'رمز جدید (حداقل ۸ کاراکتر)' }, { key: 'again', label: 'تکرار رمز جدید' }];
             const submit = async (v) => {
                 if (mode !== 'set') await unlockBackupPrivateKey(lock, v.current || '');
+                if (mode === 'test') { toast.show('رمز درست است ✅'); setMode(null); return; }
                 if (mode === 'remove') { onChange(null); toast.show('رمز بکاپ برداشته شد.'); }
                 else {
                     if ((v.next || '').length < 8) throw new Error('رمز باید حداقل ۸ کاراکتر باشد.');
@@ -110,12 +111,13 @@
                 <p className="mt-2 text-xs text-rose-600 leading-6">اگر رمز را فراموش کنی، بکاپ‌های قفل‌شده باز نمی‌شوند. آن را جای امن نگه دار. بعد از تغییر رمز، بکاپ‌های قدیمی همچنان رمز قدیمی می‌خواهند.</p>
                 <div className="flex flex-wrap gap-2 mt-4">
                     {lock ? <>
+                        <button onClick={() => setMode('test')} className={button}>آزمایش رمز</button>
                         <button onClick={() => setMode('change')} className={button}>تغییر رمز</button>
                         <button onClick={() => setMode('remove')} className={button}>برداشتن رمز</button>
                         <button onClick={forgot} className={button}>رمز را فراموش کرده‌ام</button>
                     </> : <button onClick={() => setMode('set')} className="rounded-full bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white">تعیین رمز بکاپ</button>}
                 </div>
-                {mode && <BackupPasswordDialog key={mode} title={mode === 'set' ? 'تعیین رمز بکاپ' : mode === 'change' ? 'تغییر رمز بکاپ' : 'برداشتن رمز بکاپ'}
+                {mode && <BackupPasswordDialog key={mode} title={mode === 'set' ? 'تعیین رمز بکاپ' : mode === 'test' ? 'آزمایش رمز بکاپ' : mode === 'change' ? 'تغییر رمز بکاپ' : 'برداشتن رمز بکاپ'}
                     fields={mode === 'set' ? fresh : mode === 'change' ? [current, ...fresh] : [current]} submitLabel="ثبت" onSubmit={submit} onClose={() => setMode(null)}/>}
             </div>;
         };

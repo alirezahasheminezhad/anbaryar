@@ -22,10 +22,23 @@
             const [cloudError, setCloudError] = useState('');
             const [cloudAccount, setCloudAccount] = useState(null);
             const [cloudSyncStatus, setCloudSyncStatus] = useState('idle');
+            const [cloudSyncedAt, setCloudSyncedAt] = useState(() => { try { return Number(localStorage.getItem('anbary_cloud_last_ok')) || 0; } catch (_) { return 0; } });
+            const [backupEvents, setBackupEvents] = useState([]);
+            useEffect(() => {
+                if (cloudSyncStatus !== 'synced') return;
+                const now = Date.now(); setCloudSyncedAt(now);
+                try { localStorage.setItem('anbary_cloud_last_ok', String(now)); } catch (_) {}
+            }, [cloudSyncStatus]);
+            // اعلان‌های پشتیبان شبانه: هنگام ورود و هر ۱۰ دقیقه؛ نبودن شبکه یا ورود بی‌صدا نادیده گرفته می‌شود.
+            useEffect(() => {
+                if (!cloudAccount?.user) { setBackupEvents([]); return; }
+                let alive = true;
+                const load = () => AY_CLOUD.events().then(rows => { if (alive) setBackupEvents(rows); }).catch(() => {});
+                load(); const timer = setInterval(load, 600000);
+                return () => { alive = false; clearInterval(timer); };
+            }, [cloudAccount?.user?.id]);
             const [cloudSyncRevision, setCloudSyncRevision] = useState(() => Number(localStorage.getItem('anbary_cloud_sync_revision') || 0));
             const [cloudSyncConflict, setCloudSyncConflict] = useState(null);
-            const [cloudEmail, setCloudEmail] = useState('');
-            const [cloudEmailSent, setCloudEmailSent] = useState(false);
             const [searchTerm, setSearchTerm] = useState('');
             const [editingItem, setEditingItem] = useState(null);
             const [historyItem, setHistoryItem] = useState(null);
@@ -1491,27 +1504,6 @@
                 } finally { setCloudBusy(false); }
             };
 
-            const handleCloudEmailLogin = async () => {
-                if (window.location.protocol === 'file:') {
-                    setCloudError('ورود با ایمیل از نسخه وب انجام می‌شود؛ در فایل آفلاین برای ورود ابری از اتصال گوگل استفاده کن.');
-                    return;
-                }
-                const email = String(cloudEmail || '').trim();
-                if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-                    setCloudError('یک نشانی ایمیل معتبر وارد کنید.');
-                    return;
-                }
-                try {
-                    setCloudBusy(true);
-                    setCloudError('');
-                    await AY_CLOUD.signInEmail(email);
-                    setCloudEmailSent(true);
-                    toast.show('لینک ورود به ایمیل شما ارسال شد؛ صندوق ورودی و پوشه‌ی Spam را بررسی کنید.');
-                } catch (err) {
-                    setCloudError(err?.message || 'ارسال لینک ورود ایمیلی ناموفق بود.');
-                } finally { setCloudBusy(false); }
-            };
-
             useEffect(() => {
                 if (view === 'backup') refreshCloudBackups();
             }, [view]);
@@ -1767,7 +1759,7 @@
 
             return (
                 <div className="app-shell flex flex-col h-screen font-[Vazirmatn]">
-                    <TopNav view={view} setView={navigateTo} items={items} invoices={invoices} reservedCounts={reservedCounts} lowStockThreshold={appSettings.lowStockThreshold ?? 100} lastSaved={lastSaved} saveError={saveError} cloudAccount={cloudAccount} cloudSyncStatus={cloudSyncStatus} />
+                    <TopNav view={view} setView={navigateTo} items={items} invoices={invoices} reservedCounts={reservedCounts} lowStockThreshold={appSettings.lowStockThreshold ?? 100} lastSaved={lastSaved} saveError={saveError} cloudAccount={cloudAccount} cloudSyncStatus={cloudSyncStatus} cloudSyncedAt={cloudSyncedAt} backupEvents={backupEvents} />
                     <main className="flex-1 min-h-0 overflow-y-auto px-4 md:px-8 pb-8">
                       <div className="max-w-[1400px] mx-auto">
                         {!getSecurityConfig() && !securityNudgeDismissed && (
@@ -1904,16 +1896,8 @@
                                             {cloudAccount?.user ? 'وارد شده' : 'وارد نشده'}
                                         </span>
                                     </div>
-                                    <p className="mt-3 text-xs text-slate-500">هر ایمیلی که با آن وارد شوی، اطلاعات همان ایمیل در همه‌ی دستگاه‌ها می‌آید و آخرین ذخیره همیشه در فضای ابری می‌ماند. بدون ورود، برنامه فقط روی همین دستگاه کار می‌کند.</p>
+                                    <p className="mt-3 text-xs text-slate-500">هر حساب Google که با آن وارد شوی، اطلاعات همان ایمیل در همه‌ی دستگاه‌ها می‌آید و آخرین ذخیره همیشه در فضای ابری می‌ماند. بدون ورود، برنامه فقط روی همین دستگاه کار می‌کند.</p>
                                     <div className="flex flex-wrap gap-2 mt-4"><button onClick={handleCloudGoogleLogin} disabled={cloudBusy} className="rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">ورود با Google</button>{cloudAccount?.user && <button onClick={handleCloudSignOut} disabled={cloudBusy} className="rounded-full border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold text-rose-700 disabled:opacity-50">خروج از حساب</button>}</div>
-                                    <div className="mt-5 border-t border-slate-100 pt-4">
-                                        <label className="block text-xs font-bold text-slate-700 mb-2">ورود با ایمیل</label>
-                                        <div className="flex flex-wrap gap-2">
-                                            <input type="email" dir="ltr" autoComplete="email" value={cloudEmail} onChange={e=>{setCloudEmail(e.target.value);setCloudEmailSent(false);}} placeholder="name@example.com" className="min-w-[220px] flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-400"/>
-                                            <button onClick={handleCloudEmailLogin} disabled={cloudBusy} className="rounded-full bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">{cloudBusy?'در حال ارسال...':'ارسال لینک ورود'}</button>
-                                        </div>
-                                        {cloudEmailSent && <p className="mt-2 text-xs text-emerald-700">لینک ورود ارسال شد. روی همان دستگاه و مرورگری که برنامه را باز کرده‌ای، لینک ایمیل را باز کن.</p>}
-                                    </div>
                                     <div className="mt-5 border-t border-slate-100 pt-4">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div><p className="text-sm font-bold text-slate-800">همگام‌سازی خودکار اطلاعات</p><p className="mt-1 text-xs text-slate-500">{cloudSyncStatus==='synced'?'همه‌ی تغییرات با فضای ابری هماهنگ است.':cloudSyncStatus==='syncing'?'در حال همگام‌سازی اطلاعات...':cloudSyncStatus==='offline'?'آفلاین؛ تغییرات روی همین دستگاه می‌ماند و پس از اتصال ارسال می‌شود.':cloudSyncStatus==='conflict'?'تعارض بین نسخه‌ی محلی و ابری؛ تا انتخاب شما هیچ نسخه‌ای جایگزین نمی‌شود.':cloudSyncStatus==='error'?'ارتباط ابری برقرار نشد؛ داده‌های محلی محفوظ است.':'آماده‌سازی همگام‌سازی...'}</p></div>
