@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.38-notifications';
+const APP_BUILD = '10.39-backup-health';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -5433,7 +5433,7 @@ const MotherBagRow = ({
 // ===== مستندات برنامه =====
 // نگهداری: هر تغییری که در برنامه داده می‌شود، باید این متن هم به‌روز شود (و شماره‌ی نسخه/تاریخ بالای آن).
 // هدف: هر هوش مصنوعی یا هر فردی که این فایل را می‌بیند، در کمترین زمان بفهمد برنامه چیست و کجا را باید بخواند.
-const APP_DOCS_VERSION = 'v7.30 — ۱۴۰۵/۰۹/۱۱';
+const APP_DOCS_VERSION = 'v7.31 — ۱۴۰۵/۰۹/۱۱';
 const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار یار» (Pro Mahak Sync)
 
 نسخه‌ی مستندات: ${APP_DOCS_VERSION}
@@ -5622,6 +5622,7 @@ const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار ی
   - v7.22 (build 10.30): رمز اختیاری فایل بکاپ (ماژول 32-backup-lock). بکاپ دستی، بکاپ ابری دستی و فایل نجاتِ دانلودی قفل می‌شوند؛ همگام‌سازی و نسخه‌های خودکار ابری قفل نمی‌شوند. رمز ذخیره نمی‌شود و فراموشی آن جبران‌ناپذیر است.
   - v7.29 (build 10.37): فضای Supabase در صفحه‌ی پشتیبان؛ پاک‌سازی خودکار بر اساس فضا (از ۸۵٪، کم‌کم از قدیمی‌ترین‌ها) در Supabase، Cloudflare و Google Drive.
   - v7.30 (build 10.38): اعلان‌های پشتیبان کنار آیکن ابر (رویداد هر مقصد، هشدار همگام‌سازی قدیمی و پشتیبان شبانه‌ی کهنه)؛ ورود فقط با Google (ورود با ایمیل حذف شد)؛ دکمه‌ی «آزمایش رمز» برای فایل بکاپ؛ پشتیبان شبانه همیشه تازه گرفته می‌شود.
+  - v7.31 (build 10.39): کارت «سلامت سیستم» بالای صفحه‌ی پشتیبان‌ها (ورود، ذخیره‌ی محلی، همگام‌سازی، Cloudflare، Google Drive، Supabase، رمز بکاپ)؛ فقط نمایش است. بازیابی نسخه‌های ابری از فهرست همان صفحه (با تأیید و بکاپ خودکار پیش از بازیابی).
   - v7.28 (build 10.36): صفحه‌ی پشتیبان Cloudflare بازطراحی شد (درصد پیشرفت، فضای مصرفی، زمان‌بندی، مقایسه‌ی نسخه‌ها)؛ دکمه‌ی دستی نسخه‌ی امروز را با آخرین داده در Cloudflare و Drive جایگزین می‌کند.
   - v7.27 (build 10.35): صفحه‌ی حریم خصوصی (privacy.html) برای انتشار برنامه در Google؛ service worker فقط خود برنامه را به‌جای index کش می‌کند.
   - v7.26 (build 10.34): پلن دوم پشتیبان در Google Drive (از صفحه‌ی دانلود Cloudflare وصل می‌شود)؛ بازیابی فایل فشرده‌ی gz.
@@ -18940,6 +18941,101 @@ const BackupLockCard = ({
     onClose: () => setMode(null)
   }));
 };
+// کارت «سلامت سیستم»: وضعیت همه‌ی مقصدهای پشتیبان در یک نگاه (فقط نمایش؛ به داده دست نمی‌زند).
+const BackupHealthCard = ({
+  cloudAccount,
+  cloudSyncedAt,
+  cloudSyncStatus,
+  backupEvents,
+  cloudBackups,
+  backupLock,
+  saveError
+}) => {
+  const HOUR = 3600000;
+  const ago = ms => ms < HOUR ? 'کمتر از یک ساعت پیش' : ms < 48 * HOUR ? `${toPersianDigits(Math.floor(ms / HOUR))} ساعت پیش` : `${toPersianDigits(Math.floor(ms / (24 * HOUR)))} روز پیش`;
+  const signedIn = !!cloudAccount?.user;
+  const destRow = (dest, label) => {
+    const last = backupEvents.find(e => e.dest === dest && e.text && !/پاک شد$/.test(e.text));
+    if (!signedIn) return {
+      label,
+      tone: 'warn',
+      text: 'ابتدا با Google وارد شو'
+    };
+    if (!last) return {
+      label,
+      tone: 'warn',
+      text: 'هنوز رویدادی ثبت نشده'
+    };
+    const age = Date.now() - Date.parse(last.created_at);
+    if (!last.ok) return {
+      label,
+      tone: 'bad',
+      text: `آخرین تلاش ناموفق بود — ${ago(age)}`
+    };
+    return {
+      label,
+      tone: age > 36 * HOUR ? 'warn' : 'ok',
+      text: `آخرین پشتیبان: ${ago(age)}`
+    };
+  };
+  const newest = cloudBackups[0];
+  const rows = [{
+    label: 'ورود با Google',
+    tone: signedIn ? 'ok' : 'bad',
+    text: signedIn ? cloudAccount.user.email || 'وارد شده' : 'وارد نشده؛ پشتیبان ابری کار نمی‌کند'
+  }, {
+    label: 'ذخیره روی همین دستگاه',
+    tone: saveError ? 'bad' : 'ok',
+    text: saveError ? 'خطا در ذخیره؛ همین حالا یک بکاپ فایل بگیر' : 'سالم'
+  }, {
+    label: 'همگام‌سازی ابری',
+    tone: !signedIn ? 'warn' : cloudSyncStatus === 'error' ? 'bad' : cloudSyncedAt && Date.now() - cloudSyncedAt < 2 * 24 * HOUR ? 'ok' : 'warn',
+    text: cloudSyncedAt ? `آخرین همگام‌سازی: ${ago(Date.now() - cloudSyncedAt)}` : 'هنوز همگام‌سازی نشده'
+  }, destRow('cloudflare', 'Cloudflare (شبانه)'), destRow('drive', 'Google Drive'), {
+    label: 'نسخه‌های Supabase',
+    tone: newest ? 'ok' : 'warn',
+    text: newest ? `${toPersianDigits(cloudBackups.length)} نسخه؛ تازه‌ترین: ${faDateTime(new Date(newest.created_at || newest.createdAt || Date.now()))}` : 'فهرست را دریافت کن'
+  }, {
+    label: 'رمز فایل‌های بکاپ',
+    tone: backupLock ? 'ok' : 'warn',
+    text: backupLock ? 'فعال؛ بکاپ‌ها رمزدار هستند' : 'غیرفعال؛ بکاپ‌ها بدون رمز ذخیره می‌شوند'
+  }];
+  const worst = rows.some(r => r.tone === 'bad') ? 'bad' : rows.some(r => r.tone === 'warn') ? 'warn' : 'ok';
+  const palette = {
+    ok: 'bg-emerald-500',
+    warn: 'bg-amber-400',
+    bad: 'bg-red-500'
+  };
+  const title = {
+    ok: 'همه‌چیز سالم است',
+    warn: 'چند مورد نیاز به توجه دارد',
+    bad: 'مشکل جدی وجود دارد'
+  }[worst];
+  return /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-3xl border border-slate-200 shadow-sm p-6",
+    role: "region",
+    "aria-label": "\u0633\u0644\u0627\u0645\u062A \u0633\u06CC\u0633\u062A\u0645 \u067E\u0634\u062A\u06CC\u0628\u0627\u0646"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-3"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: `w-3.5 h-3.5 rounded-full ${palette[worst]}`
+  }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", {
+    className: "text-lg font-black text-slate-800"
+  }, "\u0633\u0644\u0627\u0645\u062A \u0633\u06CC\u0633\u062A\u0645"), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 mt-0.5"
+  }, title))), /*#__PURE__*/React.createElement("ul", {
+    className: "mt-4 divide-y divide-slate-100"
+  }, rows.map(r => /*#__PURE__*/React.createElement("li", {
+    key: r.label,
+    className: "flex items-center justify-between gap-3 py-2.5"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "flex items-center gap-2 text-sm font-bold text-slate-700"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: `w-2 h-2 rounded-full ${palette[r.tone]}`
+  }), r.label), /*#__PURE__*/React.createElement("span", {
+    className: `text-[11px] text-left ${r.tone === 'bad' ? 'text-red-600 font-bold' : r.tone === 'warn' ? 'text-amber-700' : 'text-slate-500'}`
+  }, r.text)))));
+};
 // فهرست نماهای معتبر برای همگام‌سازی سبک با location.hash (بدون router سنگین).
 const AY_VIEWS = ['dashboard', 'pos', 'history', 'purchases', 'processing', 'consignments', 'estelam', 'backup', 'notes', 'docs', 'reminders', 'check-rass', 'inventory-master', 'today-exits', 'partial-shipments', 'item-flow', 'settings', 'critical', 'mahak-import', 'mother-bag-stock'];
 const App = () => {
@@ -21623,6 +21719,16 @@ const App = () => {
   })), view === 'backup' && /*#__PURE__*/React.createElement("div", {
     className: "max-w-4xl mx-auto"
   }, /*#__PURE__*/React.createElement("div", {
+    className: "mb-5"
+  }, /*#__PURE__*/React.createElement(BackupHealthCard, {
+    cloudAccount: cloudAccount,
+    cloudSyncedAt: cloudSyncedAt,
+    cloudSyncStatus: cloudSyncStatus,
+    backupEvents: backupEvents,
+    cloudBackups: cloudBackups,
+    backupLock: appSettings.backupLock,
+    saveError: saveError
+  })), /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-3xl border border-slate-200 shadow-sm p-6"
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-3"
