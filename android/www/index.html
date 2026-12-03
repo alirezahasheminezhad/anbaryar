@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>انبار یار</title>
+<style>
+@font-face{font-family:Vazirmatn;font-weight:400;src:url(fonts/Vazirmatn-Regular.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Vazirmatn;font-weight:500;src:url(fonts/Vazirmatn-Medium.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Vazirmatn;font-weight:600;src:url(fonts/Vazirmatn-SemiBold.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Vazirmatn;font-weight:700;src:url(fonts/Vazirmatn-Bold.woff2) format('woff2');font-display:swap}
+/* توکن‌های رنگ: لایت پیش‌فرض، دارک با تنظیم سیستم یا انتخاب دستی */
+:root{--bg:#f4f6fa;--surface:#fff;--surface2:#eef1f6;--text:#0f172a;--muted:#55627a;--border:#e1e6ee;
+--primary:#1d4ed8;--on-primary:#fff;--ok:#047857;--ok-bg:#d9f4e8;--warn:#a15c00;--warn-bg:#fdecc8;--bad:#b91c1c;--bad-bg:#fde0e0;--info-bg:#dfe9ff;
+--shadow:0 1px 2px rgba(15,23,42,.06),0 6px 18px rgba(15,23,42,.06);--nav:rgba(255,255,255,.92)}
+:root[data-theme=dark]{--bg:#0b1220;--surface:#131c2e;--surface2:#1a2540;--text:#eef2fb;--muted:#a3b0c9;--border:#243252;
+--primary:#6ea0ff;--on-primary:#0b1220;--ok:#4ade9d;--ok-bg:#0f3a2c;--warn:#fbbf4a;--warn-bg:#3d2c08;--bad:#ff8a8a;--bad-bg:#431818;--info-bg:#16295c;
+--shadow:none;--nav:rgba(19,28,46,.92)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b1220;--surface:#131c2e;--surface2:#1a2540;--text:#eef2fb;--muted:#a3b0c9;--border:#243252;
+--primary:#6ea0ff;--on-primary:#0b1220;--ok:#4ade9d;--ok-bg:#0f3a2c;--warn:#fbbf4a;--warn-bg:#3d2c08;--bad:#ff8a8a;--bad-bg:#431818;--info-bg:#16295c;--shadow:none;--nav:rgba(19,28,46,.92)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.6 Vazirmatn,Tahoma,system-ui,sans-serif}
+body{padding-top:env(safe-area-inset-top);min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer}
+.icon{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{position:sticky;top:0;z-index:20;background:var(--nav);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:12px 16px 10px;display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:18px;font-weight:700;line-height:1.3}
+header small{display:block;color:var(--muted);font-size:12px}
+.grow{flex:1;min-width:0}
+.ibtn{width:44px;height:44px;border-radius:14px;border:1px solid var(--border);background:var(--surface);display:grid;place-items:center}
+.ibtn:active{transform:scale(.96)}
+.ibtn.spin .icon{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(-360deg)}}
+main{padding:14px 16px calc(96px + env(safe-area-inset-bottom));max-width:760px;margin:auto}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:12px 10px;box-shadow:var(--shadow)}
+.kpi b{display:block;font-size:20px;font-weight:700;line-height:1.3}
+.kpi span{font-size:12px;color:var(--muted)}
+.search{position:relative;margin-bottom:12px}
+.search input{width:100%;height:48px;border-radius:16px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:0 44px 0 14px;font:inherit}
+.search .icon{position:absolute;right:14px;top:13px;color:var(--muted)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:none}
+.chip{height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:var(--surface);white-space:nowrap;font-size:14px;font-weight:500}
+.chip[aria-pressed=true]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.card{width:100%;text-align:right;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:14px;margin-bottom:10px;box-shadow:var(--shadow);display:block}
+.card:active{transform:scale(.99)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.who{font-weight:700;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{color:var(--muted);font-size:13px}
+.badge{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.b-warn{background:var(--warn-bg);color:var(--warn)}.b-ok{background:var(--ok-bg);color:var(--ok)}.b-bad{background:var(--bad-bg);color:var(--bad)}.b-info{background:var(--info-bg);color:var(--primary)}
+.bar{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:99px;transition:width .3s}
+.empty{text-align:center;color:var(--muted);padding:48px 16px}
+.empty .icon{width:44px;height:44px;margin-bottom:8px}
+nav.tabs{position:fixed;inset:auto 0 0 0;z-index:30;background:var(--nav);backdrop-filter:blur(14px);border-top:1px solid var(--border);display:flex;padding:6px 12px calc(6px + env(safe-area-inset-bottom));gap:8px}
+nav.tabs button{flex:1;min-height:56px;border:0;background:none;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;color:var(--muted);font-weight:500}
+nav.tabs button[aria-selected=true]{color:var(--primary);background:var(--info-bg);font-weight:700}
+.sheet-bg{position:fixed;inset:0;background:rgba(2,6,23,.55);z-index:40;display:none}
+.sheet{position:fixed;inset:auto 0 0 0;z-index:41;max-height:88vh;overflow:auto;background:var(--bg);border-radius:26px 26px 0 0;padding:8px 16px calc(24px + env(safe-area-inset-bottom));display:none;animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(24px);opacity:0}}
+.sheet.open,.sheet-bg.open{display:block}
+.grab{width:44px;height:5px;border-radius:9px;background:var(--border);margin:6px auto 12px}
+.sec{font-size:13px;font-weight:700;color:var(--muted);margin:16px 0 8px}
+.line{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:8px}
+.line .nm{font-weight:600}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kv div{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px}
+.kv small{display:block;color:var(--muted);font-size:12px}
+.shp{font-size:13px;color:var(--muted);margin-top:6px}
+.login{min-height:calc(100vh - 80px);display:grid;place-content:center;text-align:center;gap:14px;padding:24px}
+.login .logo{width:84px;height:84px;margin:auto;border-radius:26px;background:var(--primary);color:var(--on-primary);display:grid;place-items:center}
+.login .logo .icon{width:44px;height:44px}
+.btn{height:52px;border-radius:16px;border:0;background:var(--primary);color:var(--on-primary);font-weight:700;font-size:16px;padding:0 24px}
+.btn.alt{background:var(--surface);color:var(--text);border:1px solid var(--border)}
+.err{color:var(--bad);font-size:14px}
+.skel{height:84px;border-radius:20px;background:linear-gradient(90deg,var(--surface) 25%,var(--surface2) 50%,var(--surface) 75%);background-size:200% 100%;animation:sh 1.2s infinite;margin-bottom:10px}
+@keyframes sh{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="sheet-bg" id="bg"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="جزئیات"></div>
+<script src="vendor/supabase.js"></script>
+<script>
+(() => {
+'use strict';
+const URL_ = 'https://foyttvvpscenkxbobazs.supabase.co';
+const KEY = 'sb_publishable_AhAgG-9rYk_PwD3cFjNCAA_bzK06eO2';
+const FN = URL_ + '/functions/v1/anbaryar-cloud-backup';
+const REDIRECT = 'ir.anbaryar.viewer://auth';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
+const num = (n) => nf.format(Number(n) || 0);
+const money = (n) => nf.format(Math.round(Number(n) || 0)) + ' تومان';
+const I = (d) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  box: I('<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>'),
+  doc: I('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>'),
+  sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  moon: I('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
+  refresh: I('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
+  search: I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'),
+  out: I('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'),
+  empty: I('<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>'),
+};
+
+/* ---------- نمایش بدون تغییر منطق انبار: همان فرمول برنامه‌ی اصلی (computeItemShipmentBreakdown) ---------- */
+const breakdown = (it) => {
+  const baseWeight = Number(it.weight) || 0, basePrice = Number(it.price) || 0;
+  if (!it.shipments || it.shipments.length === 0) return { shipW: 0, shipT: 0, remW: baseWeight, remT: baseWeight * basePrice, totW: baseWeight, totT: baseWeight * basePrice };
+  const totalQty = Number(it.qty) || 0, shipped = Number(it.shippedQty) || 0, remaining = totalQty - shipped;
+  let shipW = 0, shipT = 0;
+  it.shipments.forEach((sh) => {
+    const ratio = totalQty > 0 ? (Number(sh.qty) || 0) / totalQty : 0;
+    const w = sh.weightManual ? (Number(sh.weight) || 0) : baseWeight * ratio;
+    const p = sh.priceManual ? (Number(sh.price) || 0) : basePrice;
+    shipW += w; shipT += w * p;
+  });
+  const remW = remaining > 0.0001 ? Math.max(0, baseWeight - shipW) : 0;
+  return { shipW, shipT, remW, remT: remW * basePrice, totW: shipW + remW, totT: shipT + remW * basePrice };
+};
+const invTotals = (inv) => (inv.items || []).reduce((a, it) => { const b = breakdown(it); a.w += b.totW; a.t += b.totT; a.remW += b.remW; return a; }, { w: 0, t: 0, remW: 0 });
+const progress = (inv) => { const q = (inv.items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0); const sh = (inv.items || []).reduce((s, it) => s + (Number(it.shippedQty) || 0), 0); return q > 0 ? Math.min(100, (sh / q) * 100) : 0; };
+
+/* ---------- وضعیت ---------- */
+const S = { sb: null, session: null, data: null, syncedAt: '', tab: 'reserved', filter: 'all', q: '', loading: false, error: '', theme: 'auto' };
+try { S.theme = localStorage.getItem('ay_theme') || 'auto'; } catch (_) {}
+const applyTheme = () => { if (S.theme === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', S.theme); };
+const isDark = () => S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
+const cap = () => window.Capacitor && window.Capacitor.Plugins;
+
+const norm = (s) => String(s || '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/‌/g, ' ').toLowerCase();
+
+/* ---------- داده ---------- */
+const readGz = async (res) => {
+  const text = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).text();
+  return JSON.parse(text);
+};
+const load = async () => {
+  S.loading = true; S.error = ''; render();
+  try {
+    const { data: { session } } = await S.sb.auth.getSession();
+    if (!session) { S.session = null; return; }
+    S.session = session;
+    const res = await fetch(FN, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'sync-get' }) });
+    if (res.status === 204) { S.data = { invoices: [], processingOrders: [] }; S.syncedAt = ''; return; }
+    if (!res.ok) throw new Error('دریافت اطلاعات ناموفق بود (' + res.status + ')');
+    const raw = await readGz(res);
+    if (raw && raw.format === 'ANBARYAR_CLOUD_ENCRYPTED') throw new Error('این نسخه‌ی ابری با روش قدیمی رمز شده است. یک بار برنامه‌ی اصلی را باز کن تا همگام‌سازی جدید انجام شود.');
+    const src = raw && raw.format === 'ANBARYAR_FULL_BACKUP' ? raw.data : (raw && raw.data && (raw.data.items || raw.data.invoices) ? raw.data : raw);
+    if (!src || !Array.isArray(src.invoices)) throw new Error('ساختار اطلاعات ابری شناخته نشد.');
+    S.data = { invoices: src.invoices, processingOrders: Array.isArray(src.processingOrders) ? src.processingOrders : [] };
+    S.syncedAt = res.headers.get('X-AY-Sync-Updated-At') || '';
+  } catch (e) { S.error = String(e.message || e); }
+  finally { S.loading = false; render(); }
+};
+
+/* ---------- ورود Google از مرورگر سیستم (Google ورود داخل WebView را مسدود می‌کند) ---------- */
+const login = async () => {
+  S.error = ''; render();
+  try {
+    const { data, error } = await S.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: REDIRECT, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } } });
+    if (error) throw error;
+    const P = cap();
+    if (P && P.Browser) await P.Browser.open({ url: data.url }); else location.href = data.url;
+  } catch (e) { S.error = String(e.message || e); render(); }
+};
+const finishLogin = async (url) => {
+  try {
+    const P = cap(); if (P && P.Browser) P.Browser.close().catch(() => {});
+    const u = new URL(url); const code = u.searchParams.get('code');
+    if (!code) throw new Error(u.searchParams.get('error_description') || 'کد ورود دریافت نشد.');
+    const { error } = await S.sb.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    await load();
+  } catch (e) { S.error = String(e.message || e); render(); }
+};
+const logout = async () => { await S.sb.auth.signOut(); S.session = null; S.data = null; render(); };
+
+/* ---------- نمایش ---------- */
+const syncLabel = () => { if (!S.syncedAt) return 'آخرین همگام‌سازی نامشخص'; const d = new Date(S.syncedAt); const m = Math.round((Date.now() - d.getTime()) / 60000); return m < 1 ? 'همین الان همگام شد' : m < 60 ? num(m) + ' دقیقه پیش' : m < 1440 ? num(Math.round(m / 60)) + ' ساعت پیش' : num(Math.round(m / 1440)) + ' روز پیش'; };
+
+const reservedList = () => {
+  const out = [];
+  S.data.invoices.filter((i) => i.status === 'pending').forEach((inv) => out.push({ kind: 'invoice', id: inv.id, who: inv.customer || '—', date: inv.date || '', inv, pct: progress(inv), w: invTotals(inv).remW }));
+  S.data.processingOrders.filter((o) => o.status === 'reserved').forEach((o) => out.push({ kind: 'processing', id: o.id, who: o.recipient || '—', date: o.date || '', order: o, pct: 0, w: (o.items || []).reduce((s, it) => s + (Number(it.weight) || 0), 0) }));
+  return out;
+};
+const sentList = () => S.data.invoices.filter((i) => i.status === 'completed').map((inv) => ({ kind: 'invoice', id: inv.id, who: inv.customer || '—', date: inv.date || '', inv, t: invTotals(inv) })).reverse();
+
+const matchQ = (r) => !S.q || norm(r.who).includes(norm(S.q)) || (r.inv || r.order).items?.some?.((it) => norm(it.name).includes(norm(S.q)));
+
+const card = (r, i) => {
+  const partial = r.pct > 0 && r.pct < 100;
+  const badge = r.kind === 'processing' ? '<span class="badge b-info">پردازش</span>' : r.t ? '<span class="badge b-ok">ارسال‌شده</span>' : partial ? '<span class="badge b-warn">نیمه‌رفته</span>' : '<span class="badge b-warn">در انتظار</span>';
+  const meta = r.t ? `${num((r.inv.items || []).length)} قلم · ${num(r.t.w)} کیلو · ${money(r.t.t)}` : `${num(((r.inv || r.order).items || []).length)} قلم · مانده ${num(r.w)} کیلو`;
+  return `<button class="card" data-i="${i}"><div class="row"><span class="who">${esc(r.who)}</span>${badge}</div>
+  <div class="row meta"><span>${esc(r.date)}</span><span>${meta}</span></div>
+  ${!r.t && r.kind === 'invoice' ? `<div class="bar" role="progressbar" aria-valuenow="${Math.round(r.pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${r.pct}%"></i></div>` : ''}</button>`;
+};
+
+let LIST = [];
+const render = () => {
+  applyTheme();
+  const el = $('#app');
+  if (!S.session) {
+    el.innerHTML = `<div class="login"><div class="logo">${ICON.box}</div><h1 style="margin:0">انبار یار</h1>
+    <p class="meta" style="margin:0">مشاهده‌ی بارهای رزرو و فاکتورها<br>با همان حساب Google برنامه‌ی اصلی وارد شو.</p>
+    <button class="btn" id="login">ورود با Google</button>${S.error ? `<p class="err" role="alert">${esc(S.error)}</p>` : ''}</div>`;
+    $('#login').onclick = login; return;
+  }
+  const head = `<header><div class="grow"><h1>انبار یار</h1><small>${S.loading ? 'در حال دریافت…' : syncLabel()}</small></div>
+  <button class="ibtn ${S.loading ? 'spin' : ''}" id="refresh" aria-label="تازه‌سازی">${ICON.refresh}</button>
+  <button class="ibtn" id="theme" aria-label="تغییر تم">${isDark() ? ICON.sun : ICON.moon}</button>
+  <button class="ibtn" id="logout" aria-label="خروج">${ICON.out}</button></header>`;
+  let body = '';
+  if (S.error) body = `<div class="empty"><p class="err" role="alert">${esc(S.error)}</p><button class="btn" id="retry">تلاش دوباره</button></div>`;
+  else if (!S.data) body = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+  else {
+    const reserved = reservedList(), sent = sentList();
+    const all = S.tab === 'reserved' ? reserved : sent;
+    let list = all.filter(matchQ);
+    if (S.tab === 'reserved' && S.filter !== 'all') list = list.filter((r) => (S.filter === 'partial' ? r.pct > 0 && r.pct < 100 : S.filter === 'processing' ? r.kind === 'processing' : r.kind === 'invoice' && r.pct === 0));
+    LIST = list;
+    const kpis = S.tab === 'reserved'
+      ? [[num(reserved.length), 'بار رزرو'], [num(reserved.filter((r) => r.pct > 0 && r.pct < 100).length), 'نیمه‌رفته'], [num(reserved.reduce((s, r) => s + r.w, 0)), 'کیلو مانده']]
+      : [[num(sent.length), 'فاکتور ارسالی'], [num(sent.reduce((s, r) => s + r.t.w, 0)), 'کیلو'], [num(sent.reduce((s, r) => s + r.t.t / 1e6, 0)), 'میلیون تومان']];
+    body = `<div class="kpis">${kpis.map((k) => `<div class="kpi"><b>${k[0]}</b><span>${k[1]}</span></div>`).join('')}</div>
+    <div class="search">${ICON.search}<input id="q" type="search" placeholder="جستجوی مشتری یا کالا" value="${esc(S.q)}" aria-label="جستجو"></div>
+    ${S.tab === 'reserved' ? `<div class="chips">${[['all', 'همه'], ['new', 'تازه'], ['partial', 'نیمه‌رفته'], ['processing', 'پردازش']].map((c) => `<button class="chip" data-f="${c[0]}" aria-pressed="${S.filter === c[0]}">${c[1]}</button>`).join('')}</div>` : ''}
+    ${list.length ? list.map(card).join('') : `<div class="empty">${ICON.empty}<p>${S.q || S.filter !== 'all' ? 'موردی پیدا نشد.' : S.tab === 'reserved' ? 'بار رزروی وجود ندارد.' : 'فاکتور ارسال‌شده‌ای وجود ندارد.'}</p></div>`}`;
+  }
+  const nav = `<nav class="tabs" role="tablist"><button role="tab" data-t="reserved" aria-selected="${S.tab === 'reserved'}">${ICON.box}بارهای رزرو</button><button role="tab" data-t="sent" aria-selected="${S.tab === 'sent'}">${ICON.doc}فاکتورها</button></nav>`;
+  el.innerHTML = head + `<main>${body}</main>` + nav;
+  $('#refresh').onclick = load;
+  $('#theme').onclick = () => { S.theme = isDark() ? 'light' : 'dark'; try { localStorage.setItem('ay_theme', S.theme); } catch (_) {} render(); };
+  $('#logout').onclick = logout;
+  const retry = $('#retry'); if (retry) retry.onclick = load;
+  document.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; S.filter = 'all'; render(); window.scrollTo(0, 0); });
+  document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { S.filter = b.dataset.f; render(); });
+  document.querySelectorAll('.card').forEach((b) => b.onclick = () => openSheet(LIST[b.dataset.i]));
+  const q = $('#q'); if (q) q.oninput = () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
+};
+
+/* ---------- جزئیات ---------- */
+const openSheet = (r) => {
+  const doc = r.inv || r.order;
+  const lines = (doc.items || []).map((it) => {
+    const b = r.kind === 'invoice' ? breakdown(it) : null;
+    const q = Number(it.qty) || 0, sh = Number(it.shippedQty) || 0, pct = q > 0 ? Math.min(100, sh / q * 100) : 0;
+    return `<div class="line"><div class="row"><span class="nm">${esc(it.name)}${it.brand ? ' · ' + esc(it.brand) : ''}</span><span class="badge b-info">${num(q)} ${esc(it.unit || '')}</span></div>
+    <div class="meta">${num(it.weight)} کیلو${b ? ' · قیمت هر کیلو ' + money(it.price) : ''}${b ? ' · جمع ' + money(b.totT) : ''}</div>
+    ${r.kind === 'invoice' && q > 0 ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="meta" style="margin-top:4px">ارسال‌شده ${num(sh)} از ${num(q)}${b && b.remW > 0 ? ' · مانده ' + num(b.remW) + ' کیلو' : ''}</div>` : ''}
+    ${(it.shipments || []).map((s) => `<div class="shp">• ${esc(s.date || '')} — ${num(s.qty)} ${esc(it.unit || '')}${s.weight ? ' / ' + num(s.weight) + ' کیلو' : ''}</div>`).join('')}</div>`;
+  }).join('') || '<p class="meta">قلمی ثبت نشده است.</p>';
+  const t = r.kind === 'invoice' ? invTotals(doc) : null;
+  const status = r.kind === 'processing' ? 'پردازش رزروشده' : doc.status === 'completed' ? 'ارسال‌شده' : 'در انتظار ارسال';
+  $('#sheet').innerHTML = `<div class="grab"></div><div class="row"><h2 style="margin:0;font-size:19px">${esc(r.who)}</h2><button class="ibtn" id="close" aria-label="بستن">✕</button></div>
+  <p class="meta" style="margin:4px 0 12px">${esc(r.date)} · ${status}${doc.description ? ' · ' + esc(doc.description) : ''}</p>
+  ${t ? `<div class="kv"><div><small>وزن کل</small>${num(t.w)} کیلو</div><div><small>مبلغ کل</small>${money(doc.totalPrice || t.t)}</div><div><small>مانده برای ارسال</small>${num(t.remW)} کیلو</div><div><small>پیشرفت ارسال</small>${num(progress(doc))}٪</div></div>` : ''}
+  <div class="sec">اقلام (${num((doc.items || []).length)})</div>${lines}`;
+  $('#sheet').classList.add('open'); $('#bg').classList.add('open'); $('#sheet').scrollTop = 0;
+  $('#close').onclick = closeSheet; $('#bg').onclick = closeSheet; $('#close').focus();
+};
+const closeSheet = () => { $('#sheet').classList.remove('open'); $('#bg').classList.remove('open'); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+
+/* ---------- شروع ---------- */
+const start = async () => {
+  S.sb = supabase.createClient(URL_, KEY, { auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, autoRefreshToken: true } });
+  const P = cap();
+  if (P && P.App) {
+    P.App.addListener('appUrlOpen', (e) => { if (e.url && e.url.startsWith(REDIRECT)) finishLogin(e.url); });
+    P.App.addListener('backButton', () => { if ($('#sheet').classList.contains('open')) closeSheet(); else P.App.exitApp(); });
+  }
+  const { data: { session } } = await S.sb.auth.getSession();
+  S.session = session; render();
+  if (session) load();
+};
+start();
+})();
+</script>
+</body>
+</html>

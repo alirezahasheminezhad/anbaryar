@@ -1,0 +1,7 @@
+{
+  "appId": "ir.anbaryar.viewer",
+  "appName": "انبار یار",
+  "webDir": "www",
+  "backgroundColor": "#0b1220",
+  "android": { "allowMixedContent": false }
+}
