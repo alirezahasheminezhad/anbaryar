@@ -35,10 +35,8 @@ jobs:
           PY
           res=android/app/src/main/res
           rm -rf $res/mipmap-anydpi-v26 $res/drawable-v24/ic_launcher_foreground.xml
-          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            convert ../assets/pwa-icon-512.png -resize ${d#*:}x${d#*:} $res/mipmap-${d%%:*}/ic_launcher.png
-            cp $res/mipmap-${d%%:*}/ic_launcher.png $res/mipmap-${d%%:*}/ic_launcher_round.png
-            cp $res/mipmap-${d%%:*}/ic_launcher.png $res/mipmap-${d%%:*}/ic_launcher_foreground.png
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            for n in ic_launcher ic_launcher_round ic_launcher_foreground; do cp ../assets/pwa-icon-192.png $res/mipmap-$d/$n.png; done
           done
       - name: Build debug-signed APK
         working-directory: android
