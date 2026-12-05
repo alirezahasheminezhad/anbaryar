@@ -96,6 +96,23 @@ nav.tabs button[aria-selected=true]{color:var(--primary);background:var(--info-b
 .err{color:var(--bad);font-size:14px}
 .skel{height:84px;border-radius:20px;background:linear-gradient(90deg,var(--surface) 25%,var(--surface2) 50%,var(--surface) 75%);background-size:200% 100%;animation:sh 1.2s infinite;margin-bottom:10px}
 @keyframes sh{to{background-position:-200% 0}}
+
+.phead{display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:20px;padding:14px 16px;margin-bottom:12px}
+.phead .ico{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.16);display:grid;place-items:center;flex:none}
+.phead b{display:block;font-size:17px;line-height:1.4}.phead small{display:block;font-size:12px;opacity:.85}
+.tiles.t3{grid-template-columns:repeat(3,1fr)}
+.sel{height:34px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:12px;padding:0 10px}
+.banner{background:var(--warn-bg);color:var(--warn);border-radius:14px;padding:8px 12px;font-size:13px;margin-bottom:10px}
+.card:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.dbtn{margin-top:12px;height:42px;border-radius:12px;background:var(--text);color:var(--bg);display:flex;align-items:center;justify-content:center;gap:6px;font-weight:700;font-size:13px}
+.dbtn .icon{width:16px;height:16px}
+.card.ic{border-right:5px solid var(--kc,#10b981)}
+.card.ic.pend{--kc:#f59e0b}
+.amt{text-align:left;flex:none}.amt b{font-size:17px;font-weight:800}.amt small{font-size:10px;color:var(--muted);margin-right:3px}
+.bdgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.b-pur{background:rgba(139,92,246,.16);color:#8b5cf6}
+.tiny{font-size:11px;color:var(--muted)}
+.ship{font-size:11px;font-weight:600;color:var(--ok);margin-top:4px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -113,9 +130,44 @@ const FN = URL_ + '/functions/v1/anbaryar-cloud-backup';
 const REDIRECT = 'ir.anbaryar.viewer://auth';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
-const num = (n) => nf.format(Number(n) || 0);
-const money = (n) => nf.format(Math.round(Number(n) || 0)) + ' تومان';
+
+/* ---------- ارقام و تاریخ: همان قواعد نسخه‌ی وب (formatNumber / parseDecimal / تاریخ شمسی) ---------- */
+const toEn = (v) => String(v ?? '').replace(/[۰-۹]/g, (c) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[٫،]/g, '.');
+const toFa = (v) => String(v).replace(/[0-9]/g, (c) => '۰۱۲۳۴۵۶۷۸۹'[Number(c)]);
+const dec = (v) => {
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  let s = toEn(v).trim().replace(/[^0-9.\-]/g, '');
+  const p = s.split('.'); if (p.length > 2) s = p.slice(0, -1).join('') + '.' + p[p.length - 1];
+  const n = parseFloat(s); return isFinite(n) ? n : 0;
+};
+const num = (v) => { let n = typeof v === 'number' ? v : dec(v); if (!isFinite(n)) return '0'; n = Math.round(n * 1000) / 1000; const p = n.toString().split('.'); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ','); return p.join('.'); };
+const money = (n) => num(Math.round(Number(n) || 0)) + ' تومان';
+// تبدیل میلادی به شمسی (الگوریتم jdf)
+const g2j = (gy, gm, gd) => {
+  const gdm = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  let jy = gy <= 1600 ? 0 : 979; gy -= gy <= 1600 ? 621 : 1600;
+  const gy2 = gm > 2 ? gy + 1 : gy;
+  let days = 365 * gy + Math.trunc((gy2 + 3) / 4) - Math.trunc((gy2 + 99) / 100) + Math.trunc((gy2 + 399) / 400) - 80 + gd + gdm[gm - 1];
+  jy += 33 * Math.trunc(days / 12053); days %= 12053;
+  jy += 4 * Math.trunc(days / 1461); days %= 1461;
+  jy += Math.trunc((days - 1) / 365);
+  if (days > 365) days = (days - 1) % 365;
+  const jm = days < 186 ? 1 + Math.trunc(days / 31) : 7 + Math.trunc((days - 186) / 30);
+  const jd = 1 + (days < 186 ? days % 31 : (days - 186) % 30);
+  return [jy, jm, jd];
+};
+// همه‌ی تاریخ‌ها شمسی نمایش داده شوند (اگر تاریخ ذخیره‌شده میلادی بود تبدیل می‌شود)
+const jDate = (s) => {
+  if (s === null || s === undefined || s === '') return '';
+  const m = toEn(s).trim().match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?:[T\s].*)?$/);
+  if (!m) return String(s);
+  let y = +m[1], mo = +m[2], d = +m[3];
+  if (y >= 1700) [y, mo, d] = g2j(y, mo, d);
+  return toFa(y + '/' + String(mo).padStart(2, '0') + '/' + String(d).padStart(2, '0'));
+};
+const norm = (s) => toEn(s).replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200c\u200f]/g, ' ').replace(/\s+/g, ' ').toLowerCase().trim();
+
 const I = (d) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
   box: I('<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>'),
@@ -126,9 +178,11 @@ const ICON = {
   search: I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'),
   out: I('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'),
   empty: I('<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>'),
+  truck: I('<path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>'),
+  eye: I('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
 };
 
-/* ---------- نمایش بدون تغییر منطق انبار: همان فرمول برنامه‌ی اصلی (computeItemShipmentBreakdown) ---------- */
+/* ---------- همان فرمول برنامه‌ی اصلی (computeItemShipmentBreakdown در 06-calculations.jsx) ---------- */
 const breakdown = (it) => {
   const baseWeight = Number(it.weight) || 0, basePrice = Number(it.price) || 0;
   if (!it.shipments || it.shipments.length === 0) return { shipW: 0, shipT: 0, remW: baseWeight, remT: baseWeight * basePrice, totW: baseWeight, totT: baseWeight * basePrice };
@@ -145,30 +199,39 @@ const breakdown = (it) => {
 };
 const invTotals = (inv) => (inv.items || []).reduce((a, it) => { const b = breakdown(it); a.w += b.totW; a.t += b.totT; a.remW += b.remW; return a; }, { w: 0, t: 0, remW: 0 });
 const progress = (inv) => { const q = (inv.items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0); const sh = (inv.items || []).reduce((s, it) => s + (Number(it.shippedQty) || 0), 0); return q > 0 ? Math.min(100, (sh / q) * 100) : 0; };
+// مبلغ کل فاکتور: همان inv.totalPrice که نسخه‌ی وب در لیست فاکتورها نشان می‌دهد (فقط اگر نبود، از اقلام محاسبه می‌شود)
+const amountOf = (inv, t) => { const v = Number(inv.totalPrice); return inv.totalPrice !== null && inv.totalPrice !== undefined && isFinite(v) ? v : (t || invTotals(inv)).t; };
 
 /* ---------- وضعیت ---------- */
-const S = { sb: null, session: null, data: null, syncedAt: '', tab: 'reserved', filter: 'all', sort: 'newest', q: '', loading: false, error: '', theme: 'auto' };
+const S = { sb: null, session: null, data: null, syncedAt: '', rev: -1, pulledAt: 0, tab: 'reserved', filter: 'all', sort: 'newest', istatus: 'all', isort: 'date', q: '', loading: false, again: false, error: '', stale: '', theme: 'auto' };
 try { S.theme = localStorage.getItem('ay_theme') || 'auto'; } catch (_) {}
 const applyTheme = () => { if (S.theme === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', S.theme); };
 const isDark = () => S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
 const cap = () => window.Capacitor && window.Capacitor.Plugins;
-
-const norm = (s) => String(s || '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/‌/g, ' ').toLowerCase();
 
 /* ---------- داده ---------- */
 const readGz = async (res) => {
   const text = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).text();
   return JSON.parse(text);
 };
-const load = async (silent) => {
-  if (S.loading) return;
-  S.loading = true; S.error = ''; if (!silent) render(); else { const b = $('#refresh'); if (b) b.classList.add('spin'); }
+// درخواست با مهلت: اگر شبکه وسط کار گیر کند، قفل «در حال دریافت» برای همیشه نمی‌ماند و تازه‌سازی‌های بعدی کار می‌کنند
+const callFn = async (action, ms) => {
+  const { data: { session } } = await S.sb.auth.getSession();
+  if (!session) { S.session = null; return null; }
+  S.session = session;
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), ms || 25000);
   try {
-    const { data: { session } } = await S.sb.auth.getSession();
-    if (!session) { S.session = null; return; }
-    S.session = session;
-    const res = await fetch(FN, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'sync-get' }) });
-    if (res.status === 204) { S.data = { invoices: [], processingOrders: [], purchases: [], consignments: [], items: [] }; S.syncedAt = ''; return; }
+    return await fetch(FN, { method: 'POST', signal: ctl.signal, cache: 'no-store', headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+  } finally { clearTimeout(timer); }
+};
+const load = async (silent) => {
+  if (S.loading) { S.again = true; return; }
+  S.loading = true; S.again = false;
+  if (!silent) { S.error = ''; render(); } else { const b = $('#refresh'); if (b) b.classList.add('spin'); }
+  try {
+    const res = await callFn('sync-get', 40000);
+    if (!res) return;
+    if (res.status === 204) { S.data = { invoices: [], processingOrders: [], purchases: [], consignments: [], items: [] }; S.syncedAt = ''; S.rev = 0; S.pulledAt = Date.now(); S.stale = ''; S.error = ''; return; }
     if (!res.ok) throw new Error('دریافت اطلاعات ناموفق بود (' + res.status + ')');
     const raw = await readGz(res);
     if (raw && raw.format === 'ANBARYAR_CLOUD_ENCRYPTED') throw new Error('این نسخه‌ی ابری با روش قدیمی رمز شده است. یک بار برنامه‌ی اصلی را باز کن تا همگام‌سازی جدید انجام شود.');
@@ -177,9 +240,29 @@ const load = async (silent) => {
     const arr = (x) => (Array.isArray(x) ? x : []);
     S.data = { invoices: src.invoices, processingOrders: arr(src.processingOrders), purchases: arr(src.purchases), consignments: arr(src.consignments), items: arr(src.items) };
     S.syncedAt = res.headers.get('X-AY-Sync-Updated-At') || '';
-  } catch (e) { S.error = String(e.message || e); }
-  finally { S.loading = false; if (!(silent && document.activeElement && document.activeElement.id === 'q')) render(); }
+    S.rev = Number(res.headers.get('X-AY-Sync-Revision') || 0);
+    S.pulledAt = Date.now(); S.stale = ''; S.error = '';
+  } catch (e) {
+    const msg = e && e.name === 'AbortError' ? 'پاسخ سرور دیر شد' : String((e && e.message) || e);
+    // اگر قبلاً داده داریم، همان را نگه می‌داریم و فقط هشدار کوچک نشان می‌دهیم (به‌جای پاک‌کردن کل صفحه)
+    if (S.data) S.stale = msg; else S.error = msg;
+  } finally {
+    S.loading = false;
+    if (!(silent && document.activeElement && document.activeElement.id === 'q')) render();
+    if (S.again) { S.again = false; load(true); }
+  }
 };
+// بررسی سبک و سریع: فقط شماره‌ی نسخه‌ی همگام‌سازی وب را می‌پرسد؛ اگر عوض شده بود فوراً داده‌ی تازه می‌گیرد
+const checkMeta = async () => {
+  if (!S.session || S.loading || document.hidden) return;
+  try {
+    const res = await callFn('sync-meta', 10000);
+    if (!res || !res.ok) return;
+    const m = await res.json();
+    if (m && m.exists && Number(m.revision) !== S.rev) load(true);
+  } catch (_) {}
+};
+const wake = () => { if (S.session) load(true); };
 
 /* ---------- ورود Google از مرورگر سیستم (Google ورود داخل WebView را مسدود می‌کند) ---------- */
 const login = async () => {
@@ -201,20 +284,20 @@ const finishLogin = async (url) => {
     await load();
   } catch (e) { S.error = String(e.message || e); render(); }
 };
-const logout = async () => { await S.sb.auth.signOut(); S.session = null; S.data = null; render(); };
+const logout = async () => { await S.sb.auth.signOut(); S.session = null; S.data = null; S.rev = -1; render(); };
 
 /* ---------- نمایش ---------- */
 const syncLabel = () => {
   if (!S.syncedAt) return 'آخرین همگام‌سازی نامشخص';
   const d = new Date(S.syncedAt), m = Math.round((Date.now() - d.getTime()) / 60000);
-  const ago = m < 1 ? 'همین الان همگام شد' : m < 60 ? num(m) + ' دقیقه پیش' : m < 1440 ? num(Math.round(m / 60)) + ' ساعت پیش' : num(Math.round(m / 1440)) + ' روز پیش';
+  const ago = m < 1 ? 'همین الان همگام شد' : m < 60 ? toFa(m) + ' دقیقه پیش' : m < 1440 ? toFa(Math.round(m / 60)) + ' ساعت پیش' : toFa(Math.round(m / 1440)) + ' روز پیش';
   // ساعتِ همگام‌سازی برنامه‌ی اصلی (وب)، تا معلوم باشد داده تا چه لحظه‌ای است
   const at = new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' }).format(d);
-  return 'وب: ' + ago + ' · ' + at;
+  return 'وب: ' + ago + ' · ' + at + (S.stale ? ' · ⚠ بدون ارتباط' : '');
 };
 
 /* «خروجی‌های در انتظار»: همان چهار دسته‌ی نسخه‌ی وب (13-pending-outputs.jsx): فاکتور pending، خرید in_transit،
-   پردازش reserved/sent، امانی pending؛ مرتب‌سازی با همان getPendingRowTs */
+   پردازش reserved/sent، امانی pending؛ مرتب‌سازی با همان getPendingRowTs (و در برابری، ترتیب ثبت) */
 const rowTs = (x) => { const raw = x && (x.timestamp ?? x.createdAt ?? x.updatedAt ?? x.dateTimestamp ?? 0); const n = Number(raw); if (Number.isFinite(n) && n > 0) return n; const p = Date.parse(String(raw || '')); return Number.isFinite(p) ? p : 0; };
 const KIND = {
   invoice: { label: 'فاکتور در انتظار', cls: 'k-inv' }, purchase: { label: 'خرید در راه', cls: 'k-pur' }, processing: { label: 'آنالیز / ارسال', cls: 'k-prc' },
@@ -222,17 +305,30 @@ const KIND = {
 const TILES = [['all', 'همه'], ['invoice', 'فاکتور رزرو'], ['purchase', 'خرید در راه'], ['processing', 'آنالیز / ارسال'], ['consignment', 'امانی']];
 const pendingRows = () => {
   const d = S.data, out = [];
-  d.invoices.filter((i) => i.status === 'pending').forEach((inv) => out.push({ kind: 'invoice', group: 'invoice', k: KIND.invoice, id: inv.id, who: inv.customer || '—', date: inv.date || '', inv, ts: rowTs(inv), pct: progress(inv), w: invTotals(inv).remW }));
-  d.purchases.filter((p) => p.status === 'in_transit').forEach((p) => out.push({ kind: 'purchase', group: 'purchase', k: KIND.purchase, id: p.id, who: p.supplier || '—', date: p.date || '', order: p, ts: rowTs(p), pct: 0, w: 0 }));
-  d.processingOrders.filter((o) => o.status === 'reserved' || o.status === 'sent').forEach((o) => out.push({ kind: 'processing', group: 'processing', k: KIND.processing, id: o.id, who: o.recipient || '—', date: o.date || '', order: o, ts: rowTs(o), pct: 0, w: 0 }));
-  d.consignments.filter((c) => c.status === 'pending').forEach((c) => out.push({ kind: 'consignment', group: 'consignment', k: KIND[c.direction === 'borrowed' ? 'consignment_borrowed' : 'consignment_lent'], id: c.id, who: c.party || '—', date: c.date || '', order: c, ts: rowTs(c), pct: 0, w: 0 }));
+  const add = (r) => { r.idx = out.length; out.push(r); };
+  d.invoices.filter((i) => i.status === 'pending').forEach((inv) => add({ kind: 'invoice', group: 'invoice', k: KIND.invoice, id: inv.id, who: inv.customer || '—', date: inv.date || '', inv, ts: rowTs(inv) }));
+  d.purchases.filter((p) => p.status === 'in_transit').forEach((p) => add({ kind: 'purchase', group: 'purchase', k: KIND.purchase, id: p.id, who: p.supplier || '—', date: p.date || '', order: p, ts: rowTs(p) }));
+  d.processingOrders.filter((o) => o.status === 'reserved' || o.status === 'sent').forEach((o) => add({ kind: 'processing', group: 'processing', k: KIND.processing, id: o.id, who: o.recipient || '—', date: o.date || '', order: o, ts: rowTs(o) }));
+  d.consignments.filter((c) => c.status === 'pending').forEach((c) => add({ kind: 'consignment', group: 'consignment', k: KIND[c.direction === 'borrowed' ? 'consignment_borrowed' : 'consignment_lent'], id: c.id, who: c.party || '—', date: c.date || '', order: c, ts: rowTs(c) }));
   return out;
 };
+// «همه‌ی فاکتورها» مثل «لیست فاکتورها» در نسخه‌ی وب: هم رزرو/در انتظار، هم تکمیل‌شده (فاکتور بدون وضعیت = تکمیل‌شده، مثل وب)
+const invoiceRows = () => S.data.invoices.map((inv, idx) => { const t = invTotals(inv); return { kind: 'invoice', id: inv.id, who: inv.customer || '—', date: inv.date || '', inv, idx, ts: rowTs(inv), st: inv.status || 'completed', w: t.w, amt: amountOf(inv, t) }; });
 // نام/برند فعلی کالا از انبار (مثل resolveItemDisplay در حالت «در انتظار»)
-const curItem = (it) => { const c = it.itemId && S.data.items.find((x) => x.id === it.itemId); return c ? { ...it, name: c.name, brand: c.brand } : it; };
-const sentList = () => S.data.invoices.filter((i) => i.status === 'completed').map((inv) => ({ kind: 'invoice', id: inv.id, who: inv.customer || '—', date: inv.date || '', inv, t: invTotals(inv) })).reverse();
-
-const matchQ = (r) => !S.q || norm(r.who).includes(norm(S.q)) || (r.inv || r.order).items?.some?.((it) => norm(it.name).includes(norm(S.q)));
+const curItem = (it) => { const c = it.itemId && S.data.items.find((x) => x.id === it.itemId); return c ? { ...it, name: c.name, brand: c.brand, tag: c.tag, unit: c.unit || it.unit } : it; };
+const docOf = (r) => r.inv || r.order;
+// جستجو: همه‌ی کلمه‌ها باید در مشتری/توضیحات/تاریخ/نام و برند و تگ کالا (ثبت‌شده و فعلی) باشند
+const hay = (r) => { const d = docOf(r); return [r.who, d.description, d.date, jDate(d.date)].concat((d.items || []).flatMap((it) => { const c = curItem(it); return [it.name, it.brand, it.tag, c.name, c.brand]; })).map(norm).join(' | '); };
+const matchQ = (r) => { if (!S.q) return true; const h = hay(r); return norm(S.q).split(' ').filter(Boolean).every((w) => h.includes(w)); };
+const cmpTs = (dir) => (a, b) => (dir * (a.ts - b.ts)) || (dir * (a.idx - b.idx));
+const SORTS = {
+  date: cmpTs(-1), 'date-old': cmpTs(1),
+  customer: (a, b) => String(a.who).localeCompare(String(b.who), 'fa'),
+  item: (a, b) => String(((a.inv.items || [])[0] || {}).name || '').localeCompare(String(((b.inv.items || [])[0] || {}).name || ''), 'fa'),
+  'amount-desc': (a, b) => b.amt - a.amt, 'amount-asc': (a, b) => a.amt - b.amt,
+  'weight-desc': (a, b) => b.w - a.w, 'weight-asc': (a, b) => a.w - b.w,
+};
+const SORT_LABELS = [['date', 'جدیدترین'], ['date-old', 'قدیمی‌ترین'], ['customer', 'مشتری (الف→ی)'], ['item', 'نام بار/کالا'], ['amount-desc', 'بیشترین مبلغ'], ['amount-asc', 'کمترین مبلغ'], ['weight-desc', 'بیشترین وزن'], ['weight-asc', 'کمترین وزن']];
 
 const chipOf = (raw, isInv) => {
   const it = curItem(raw), q = Number(it.qty) || 0, sh = Number(it.shippedQty) || 0, left = q - sh, cancelled = Number(it.remainderCancelledQty) || 0;
@@ -242,84 +338,123 @@ const chipOf = (raw, isInv) => {
     + (done ? `<span class="pill ok">${cancelled > 0 ? '✓ ' + num(sh - cancelled) + ' رفت • ' + num(cancelled) + ' لغو' : '✓ کامل رفت'}</span>` : '')
     + (part ? `<span class="pill warn">${num(left)} مانده در رزرو • ${num(sh)} رفت</span>` : '') + `</span>`;
 };
-const card = (r, i) => {
-  if (r.t) { // تب فاکتورهای ارسال‌شده
-    return `<button class="card" data-i="${i}"><div class="row"><span class="who">${esc(r.who)}</span><span class="badge b-ok">ارسال‌شده</span></div>
-    <div class="row meta"><span>${esc(r.date)}</span><span>${num((r.inv.items || []).length)} قلم · ${num(r.t.w)} کیلو · ${money(r.t.t)}</span></div></button>`;
-  }
-  const doc = r.inv || r.order, items = doc.items || [], partial = r.kind === 'invoice' && items.some((x) => Number(x.shippedQty) > 0);
-  return `<button class="card pc ${r.k.cls}" data-i="${i}"><div class="row top"><div class="grow"><span class="kb">${r.k.label}</span>${partial ? '<span class="kb part">بارِ ناقص رفته</span>' : ''}<div class="who">${esc(r.who)}</div></div>
-  <div class="side"><div class="meta">📅 ${esc(r.date)}</div><span class="cnt">${num(items.length)} قلم</span></div></div>
-  <div class="ichips">${items.map((x) => chipOf(x, r.kind === 'invoice')).join('')}</div></button>`;
+// کارت تب «خروجی‌های در انتظار» (هم‌چیدمان کارت‌های نسخه‌ی وب)
+const pcard = (r, i) => {
+  const items = docOf(r).items || [], partial = r.kind === 'invoice' && items.some((x) => Number(x.shippedQty) > 0);
+  return `<div class="card pc ${r.k.cls}" role="button" tabindex="0" data-i="${i}"><div class="row top"><div class="grow"><span class="kb">${r.k.label}</span>${partial ? '<span class="kb part">بخشی رفته • باقی‌مانده در رزرو</span>' : ''}<div class="who">${esc(r.who)}</div></div>
+  <div class="side"><div class="meta">📅 ${esc(jDate(r.date))}</div><span class="cnt">${num(items.length)} قلم</span></div></div>
+  <div class="ichips">${items.map((x) => chipOf(x, r.kind === 'invoice')).join('')}</div><div class="dbtn">${ICON.eye}جزئیات بار</div></div>`;
+};
+// کارت تب «فاکتورها» (هم‌ستون‌های جدول «لیست فاکتورها» در نسخه‌ی وب: شماره/تاریخ، مشتری، وضعیت، مبلغ کل)
+const icard = (r, i) => {
+  const d = r.inv, items = d.items || [], pend = r.st === 'pending';
+  const shipped = (it) => Number(it.shippedQty) || 0;
+  const gone = items.filter((it) => (Number(it.qty) || 0) - shipped(it) <= 0.0001 && shipped(it) > 0).length;
+  const multi = items.some((it) => it.shipments && it.shipments.length > 1);
+  const logs = d.changeLogs || [], dlogs = d.dateChangeLogs || [];
+  const sid = String(d.id || '').split('-')[2] || '';
+  return `<div class="card ic ${pend ? 'pend' : ''}" role="button" tabindex="0" data-i="${i}">
+  <div class="row top"><div class="grow"><div class="who">${esc(r.who)}</div>
+    <div class="meta">${esc(jDate(r.date))}${d.dateManuallySet ? ' <span class="badge b-warn">دستی</span>' : ''}${dlogs.length ? ' <span class="tiny">✎ ' + num(dlogs.length) + '</span>' : ''}${sid ? ' <span class="tiny" dir="ltr">' + esc(sid) + '</span>' : ''}</div></div>
+    <div class="amt"><b>${num(r.amt)}</b><small>تومان</small></div></div>
+  <div class="bdgs"><span class="badge ${pend ? 'b-warn' : 'b-ok'}">${pend ? 'رزرو / در انتظار' : 'تکمیل شده'}</span>
+    ${pend && items.some((it) => shipped(it) > 0) ? `<span class="badge b-info">${num(gone)} از ${num(items.length)} قلم رفته</span>` : ''}
+    ${multi ? '<span class="badge b-pur">چندمرحله‌ای</span>' : ''}${logs.length ? `<span class="badge b-pur">✎ ${num(logs.length)} ویرایش</span>` : ''}</div>
+  ${d.firstShipmentDate ? `<div class="ship">🚚 ارسال: ${esc(jDate(d.firstShipmentDate))}${d.lastShipmentDate && d.lastShipmentDate !== d.firstShipmentDate ? ' تا ' + esc(jDate(d.lastShipmentDate)) : ''}</div>` : ''}
+  ${logs.length ? `<div class="meta" style="margin-top:4px">علت آخرین تغییر: ${esc(logs[logs.length - 1].reason || '—')}</div>` : ''}
+  <div class="meta" style="margin-top:6px">${num(items.length)} قلم · ${num(r.w)} کیلو</div></div>`;
 };
 
 let LIST = [];
 const render = () => {
   applyTheme();
-  const el = $('#app');
+  const y = window.scrollY, el = $('#app');
   if (!S.session) {
     el.innerHTML = `<div class="login"><div class="logo">${ICON.box}</div><h1 style="margin:0">انبار یار</h1>
     <p class="meta" style="margin:0">مشاهده‌ی بارهای رزرو و فاکتورها<br>با همان حساب Google برنامه‌ی اصلی وارد شو.</p>
     <button class="btn" id="login">ورود با Google</button>${S.error ? `<p class="err" role="alert">${esc(S.error)}</p>` : ''}</div>`;
     $('#login').onclick = login; return;
   }
-  const head = `<header><div class="grow"><h1>انبار یار</h1><small>${S.loading ? 'در حال دریافت…' : syncLabel()}</small></div>
+  const head = `<header><div class="grow"><h1>انبار یار</h1><small>${S.loading && !S.data ? 'در حال دریافت…' : syncLabel()}</small></div>
   <button class="ibtn ${S.loading ? 'spin' : ''}" id="refresh" aria-label="تازه‌سازی">${ICON.refresh}</button>
   <button class="ibtn" id="theme" aria-label="تغییر تم">${isDark() ? ICON.sun : ICON.moon}</button>
   <button class="ibtn" id="logout" aria-label="خروج">${ICON.out}</button></header>`;
   let body = '';
-  if (S.error) body = `<div class="empty"><p class="err" role="alert">${esc(S.error)}</p><button class="btn" id="retry">تلاش دوباره</button></div>`;
+  if (S.error && !S.data) body = `<div class="empty"><p class="err" role="alert">${esc(S.error)}</p><button class="btn" id="retry">تلاش دوباره</button></div>`;
   else if (!S.data) body = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
   else {
-    const rows = pendingRows(), sent = sentList();
-    const norm_ = (r) => (r.inv || r.order);
-    const matchQ2 = (r) => !S.q || norm(r.who).includes(norm(S.q)) || (norm_(r).items || []).some((it) => norm(curItem(it).name).includes(norm(S.q)));
-    let list;
+    const banner = S.stale ? `<div class="banner" role="status">ارتباط با سرور برقرار نشد (${esc(S.stale)}). آخرین اطلاعاتِ دریافت‌شده نمایش داده می‌شود؛ خودکار دوباره تلاش می‌کنم.</div>` : '';
+    const search = `<div class="search">${ICON.search}<input id="q" type="search" placeholder="جستجوی مشتری، کالا، برند یا تاریخ" value="${esc(S.q)}" aria-label="جستجو"></div>`;
+    let top = '', list;
     if (S.tab === 'reserved') {
-      list = rows.filter((r) => (S.filter === 'all' || r.group === S.filter) && matchQ2(r)).sort((a, b) => (S.sort === 'oldest' ? a.ts - b.ts : b.ts - a.ts));
-    } else list = sent.filter(matchQ);
+      const rows = pendingRows();
+      list = rows.filter((r) => (S.filter === 'all' || r.group === S.filter) && matchQ(r)).sort(S.sort === 'oldest' ? cmpTs(1) : cmpTs(-1));
+      const cnt = (g) => (g === 'all' ? rows.length : rows.filter((r) => r.group === g).length);
+      top = `<div class="phead"><div class="ico">${ICON.truck}</div><div><b>خروجی‌های در انتظار</b><small>هنوز نهایی یا تحویل نشده‌اند • ${num(rows.length)} مورد</small></div></div>
+      <div class="tiles">${TILES.map((t) => `<button class="tile" data-f="${t[0]}" aria-pressed="${S.filter === t[0]}"><b>${num(cnt(t[0]))}</b><span>${t[1]}</span></button>`).join('')}</div>
+      <div class="sortrow"><span>مرتب‌سازی:</span>${[['newest', 'جدیدترین'], ['oldest', 'قدیمی‌ترین']].map((o) => `<button class="chip sm" data-s="${o[0]}" aria-pressed="${S.sort === o[0]}">${o[1]}</button>`).join('')}<span class="grow"></span><span>${num(list.length)} مورد</span></div>`;
+    } else {
+      const all = invoiceRows(), cnt = (s) => (s === 'all' ? all.length : all.filter((r) => r.st === s).length);
+      list = all.filter((r) => (S.istatus === 'all' || r.st === S.istatus) && matchQ(r)).sort(SORTS[S.isort] || SORTS.date);
+      const sumW = list.reduce((s, r) => s + r.w, 0), sumA = list.reduce((s, r) => s + r.amt, 0);
+      top = `<div class="kpis">${[[num(list.length), 'فاکتور'], [num(sumW), 'کیلو'], [num(Math.round(sumA / 1e4) / 100), 'میلیون تومان']].map((k) => `<div class="kpi"><b>${k[0]}</b><span>${k[1]}</span></div>`).join('')}</div>
+      <div class="tiles t3">${[['all', 'همه'], ['pending', 'رزرو / در انتظار'], ['completed', 'تکمیل شده']].map((t) => `<button class="tile" data-is="${t[0]}" aria-pressed="${S.istatus === t[0]}"><b>${num(cnt(t[0]))}</b><span>${t[1]}</span></button>`).join('')}</div>
+      <div class="sortrow"><span>مرتب‌سازی:</span><select id="isort" class="sel" aria-label="مرتب‌سازی">${SORT_LABELS.map((o) => `<option value="${o[0]}"${S.isort === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select><span class="grow"></span><span>${num(list.length)} مورد</span></div>`;
+    }
     LIST = list;
-    const cnt = (g) => (g === 'all' ? rows.length : rows.filter((r) => r.group === g).length);
-    const head2 = S.tab === 'reserved'
-      ? `<div class="tiles">${TILES.map((t) => `<button class="tile" data-f="${t[0]}" aria-pressed="${S.filter === t[0]}"><b>${num(cnt(t[0]))}</b><span>${t[1]}</span></button>`).join('')}</div>
-         <div class="sortrow"><span>مرتب‌سازی:</span>${[['newest', 'جدیدترین'], ['oldest', 'قدیمی‌ترین']].map((o) => `<button class="chip sm" data-s="${o[0]}" aria-pressed="${S.sort === o[0]}">${o[1]}</button>`).join('')}<span class="grow"></span><span>${num(list.length)} مورد</span></div>`
-      : `<div class="kpis">${[[num(sent.length), 'فاکتور ارسالی'], [num(sent.reduce((s, r) => s + r.t.w, 0)), 'کیلو'], [num(sent.reduce((s, r) => s + r.t.t / 1e6, 0)), 'میلیون تومان']].map((k) => `<div class="kpi"><b>${k[0]}</b><span>${k[1]}</span></div>`).join('')}</div>`;
-    body = `${head2}
-    <div class="search">${ICON.search}<input id="q" type="search" placeholder="جستجوی مشتری یا کالا" value="${esc(S.q)}" aria-label="جستجو"></div>
-    ${list.length ? list.map(card).join('') : `<div class="empty">${ICON.empty}<p>${S.q || S.filter !== 'all' ? 'موردی پیدا نشد.' : S.tab === 'reserved' ? 'هیچ موردی در صف نیست.' : 'فاکتور ارسال‌شده‌ای وجود ندارد.'}</p></div>`}`;
+    const emptyMsg = S.q || (S.tab === 'reserved' ? S.filter !== 'all' : S.istatus !== 'all') ? 'موردی پیدا نشد.' : S.tab === 'reserved' ? 'هیچ موردی در صف نیست.' : 'فاکتوری ثبت نشده است.';
+    body = `${banner}${top}${search}${list.length ? list.map((r, i) => (S.tab === 'reserved' ? pcard(r, i) : icard(r, i))).join('') : `<div class="empty">${ICON.empty}<p>${emptyMsg}</p></div>`}`;
   }
   const nav = `<nav class="tabs" role="tablist"><button role="tab" data-t="reserved" aria-selected="${S.tab === 'reserved'}">${ICON.box}خروجی‌های در انتظار</button><button role="tab" data-t="sent" aria-selected="${S.tab === 'sent'}">${ICON.doc}فاکتورها</button></nav>`;
   el.innerHTML = head + `<main>${body}</main>` + nav;
+  window.scrollTo(0, y);
   $('#refresh').onclick = () => load();
   $('#theme').onclick = () => { S.theme = isDark() ? 'light' : 'dark'; try { localStorage.setItem('ay_theme', S.theme); } catch (_) {} render(); };
   $('#logout').onclick = logout;
-  const retry = $('#retry'); if (retry) retry.onclick = load;
-  document.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; S.filter = 'all'; render(); window.scrollTo(0, 0); });
+  const retry = $('#retry'); if (retry) retry.onclick = () => load();
+  document.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; S.q = ''; render(); window.scrollTo(0, 0); });
   document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { S.filter = b.dataset.f; render(); });
+  document.querySelectorAll('[data-is]').forEach((b) => b.onclick = () => { S.istatus = b.dataset.is; render(); });
   document.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { S.sort = b.dataset.s; render(); });
-  document.querySelectorAll('.card').forEach((b) => b.onclick = () => openSheet(LIST[b.dataset.i]));
+  const isort = $('#isort'); if (isort) isort.onchange = () => { S.isort = isort.value; render(); };
+  document.querySelectorAll('.card').forEach((b) => {
+    b.onclick = () => openSheet(LIST[b.dataset.i]);
+    b.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSheet(LIST[b.dataset.i]); } };
+  });
   const q = $('#q'); if (q) q.oninput = () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
 };
 
 /* ---------- جزئیات ---------- */
 const openSheet = (r) => {
-  const doc = r.inv || r.order;
-  const lines = (doc.items || []).map((it0) => {
-    let it = it0;
-    const b = r.kind === 'invoice' ? breakdown(it) : null;
-    it = curItem(it);
-    const q = Number(it.qty) || 0, sh = Number(it.shippedQty) || 0, pct = q > 0 ? Math.min(100, sh / q * 100) : 0;
-    return `<div class="line"><div class="row"><span class="nm">${esc(it.name)}${it.brand ? ' · ' + esc(it.brand) : ''}</span><span class="badge b-info">${num(q)} ${esc(it.unit || '')}</span></div>
-    <div class="meta">${num(it.weight)} کیلو${b ? ' · قیمت هر کیلو ' + money(it.price) : ''}${b ? ' · جمع ' + money(b.totT) : ''}</div>
-    ${r.kind === 'invoice' && q > 0 ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="meta" style="margin-top:4px">ارسال‌شده ${num(sh)} از ${num(q)}${b && b.remW > 0 ? ' · مانده ' + num(b.remW) + ' کیلو' : ''}</div>` : ''}
-    ${(it.shipments || []).map((s) => `<div class="shp">• ${esc(s.date || '')} — ${num(s.qty)} ${esc(it.unit || '')}${s.weight ? ' / ' + num(s.weight) + ' کیلو' : ''}</div>`).join('')}</div>`;
+  if (!r) return;
+  const doc = docOf(r), isInv = r.kind === 'invoice', items = doc.items || [];
+  const rowTotal = (it) => { const w = dec(it.weight), q = dec(it.qty), p = dec(it.price); return (w > 0 ? w : q) * p; };
+  const lines = items.map((it0) => {
+    const b = isInv ? breakdown(it0) : null, it = curItem(it0);
+    const q = Number(it.qty) || 0, sh = Number(it.shippedQty) || 0, pct = q > 0 ? Math.min(100, sh / q * 100) : 0, cancelled = Number(it.remainderCancelledQty) || 0;
+    const meta = isInv
+      ? `${num(it.weight)} کیلو · قیمت هر کیلو ${money(it.price)} · جمع ${money(b.totT)}`
+      : `${it.weight ? num(it.weight) + ' کیلو' : 'وزن ثبت نشده'}${it.price ? ' · قیمت ' + num(it.price) : ''}${rowTotal(it) ? ' · کل ' + money(rowTotal(it)) : ''}`;
+    const shipLines = (it.shipments || []).map((s) => {
+      const sw = s.weightManual ? dec(s.weight) : (q > 0 ? dec(it.weight) * dec(s.qty) / q : 0), sp = s.priceManual ? dec(s.price) : dec(it.price);
+      return `<div class="shp">• ${esc(jDate(s.date || ''))} — ${num(s.qty)} ${esc(it.unit || '')}${sw ? ' / ' + num(sw) + ' کیلو' : ''}${sp ? ' × ' + num(sp) : ''}</div>`;
+    }).join('');
+    return `<div class="line"><div class="row"><span class="nm">${esc(it.name || 'کالای متفرقه')}${it.brand && it.brand !== 'متفرقه' ? ' · ' + esc(it.brand) : ''}</span><span class="badge b-info">${num(q)} ${esc(it.unit || '')}</span></div>
+    <div class="meta">${meta}</div>
+    ${isInv && q > 0 ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="meta" style="margin-top:4px">ارسال‌شده ${num(sh)} از ${num(q)}${cancelled > 0 ? ' (' + num(cancelled) + ' لغو)' : ''}${b && b.remW > 0 ? ' · مانده ' + num(b.remW) + ' کیلو' : ''}</div>` : ''}
+    ${shipLines}</div>`;
   }).join('') || '<p class="meta">قلمی ثبت نشده است.</p>';
-  const t = r.kind === 'invoice' ? invTotals(doc) : null;
-  const status = r.kind === 'invoice' ? (doc.status === 'completed' ? 'ارسال‌شده' : 'در انتظار ارسال') : r.k ? r.k.label : '';
+  const t = isInv ? invTotals(doc) : null;
+  const pend = isInv && (doc.status || 'completed') === 'pending';
+  const status = isInv ? (pend ? 'در انتظار ارسال' : 'ارسال‌شده') : (r.k ? r.k.label : '');
+  const total = isInv ? amountOf(doc, t) : (dec(doc.totalPrice) || items.reduce((s, it) => s + rowTotal(it), 0));
+  const kv = isInv
+    ? `<div class="kv"><div><small>وزن کل</small>${num(t.w)} کیلو</div><div><small>مبلغ کل</small>${money(total)}</div><div><small>${pend ? 'مانده برای ارسال' : 'تعداد اقلام'}</small>${pend ? num(t.remW) + ' کیلو' : num(items.length) + ' قلم'}</div><div><small>پیشرفت ارسال</small>${num(Math.round(progress(doc)))}٪</div></div>`
+    : `<div class="kv"><div><small>طرف حساب</small>${esc(r.who)}</div><div><small>تاریخ</small>${esc(jDate(r.date)) || '—'}</div><div><small>اقلام</small>${num(items.length)} قلم</div><div><small>مبلغ</small>${total ? money(total) : '—'}</div></div>`;
   $('#sheet').innerHTML = `<div class="grab"></div><div class="row"><h2 style="margin:0;font-size:19px">${esc(r.who)}</h2><button class="ibtn" id="close" aria-label="بستن">✕</button></div>
-  <p class="meta" style="margin:4px 0 12px">${esc(r.date)} · ${status}${doc.description ? ' · ' + esc(doc.description) : ''}</p>
-  ${t ? `<div class="kv"><div><small>وزن کل</small>${num(t.w)} کیلو</div><div><small>مبلغ کل</small>${money(doc.totalPrice || t.t)}</div><div><small>مانده برای ارسال</small>${num(t.remW)} کیلو</div><div><small>پیشرفت ارسال</small>${num(progress(doc))}٪</div></div>` : ''}
-  <div class="sec">اقلام (${num((doc.items || []).length)})</div>${lines}`;
+  <p class="meta" style="margin:4px 0 12px">${esc(jDate(r.date))} · ${status}${doc.description ? ' · ' + esc(doc.description) : ''}</p>
+  ${kv}
+  <div class="sec">اقلام (${num(items.length)})</div>${lines}`;
   $('#sheet').classList.add('open'); $('#bg').classList.add('open'); $('#sheet').scrollTop = 0;
   $('#close').onclick = closeSheet; $('#bg').onclick = closeSheet; $('#close').focus();
 };
@@ -333,16 +468,23 @@ const start = async () => {
   if (P && P.App) {
     P.App.addListener('appUrlOpen', (e) => { if (e.url && e.url.startsWith(REDIRECT)) finishLogin(e.url); });
     P.App.addListener('backButton', () => { if ($('#sheet').classList.contains('open')) closeSheet(); else P.App.exitApp(); });
+    // برگشتن به برنامه از پس‌زمینه: فوراً داده‌ی تازه بگیر (visibilitychange در WebView اندروید همیشه فعال نمی‌شود)
+    P.App.addListener('appStateChange', (st) => { if (st && st.isActive) wake(); });
+    P.App.addListener('resume', wake);
   }
   const { data: { session } } = await S.sb.auth.getSession();
   S.session = session; render();
   if (session) load();
 };
 start();
-/* به‌روزرسانی خودکار: هر دقیقه (فقط وقتی برنامه جلوی چشم است) و هنگام برگشتن به برنامه؛ برچسب «چند دقیقه پیش» هم زنده می‌ماند */
-setInterval(() => { if (!document.hidden && S.session) load(true); }, 60 * 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.session) load(true); });
-setInterval(() => { const sm = document.querySelector('header small'); if (sm && S.session && !S.loading) sm.textContent = syncLabel(); }, 20 * 1000);
+/* به‌روزرسانی خودکار: هر ۱۲ ثانیه فقط «شماره‌ی نسخه‌ی همگام‌سازی وب» بررسی می‌شود (سبک)؛ با هر تغییر، داده‌ی کامل تازه می‌شود.
+   علاوه بر آن هر ۵ دقیقه یک بارگیری کامل، و هنگام برگشتن به برنامه/برگشت اینترنت فوراً. برچسب «چند دقیقه پیش» هم زنده می‌ماند. */
+setInterval(checkMeta, 12 * 1000);
+setInterval(() => { if (!document.hidden && S.session) load(true); }, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+window.addEventListener('focus', wake);
+window.addEventListener('online', wake);
+setInterval(() => { const sm = document.querySelector('header small'); if (sm && S.session && !(S.loading && !S.data)) sm.textContent = syncLabel(); }, 20 * 1000);
 })();
 </script>
 </body>
