@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.43-mahak-wipe';
+const APP_BUILD = '10.44-mahak-wipe';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -4095,7 +4095,7 @@ const MahakImportView = ({
           detachedCount++;
         });
       });
-      setRows(next);
+      setRows(wipeStock ? wipeTransformRows(next) : next);
       setFileName(file.name || 'فایل محک');
       setStep(2);
       if (detachedCount) setTimeout(() => toast.show(`${detachedCount} ردیف چون با ردیف دیگری روی یک کالا تداخل داشتند جدا شدند؛ در تطبیق تعیین‌تکلیفشان کن.`), 600);
@@ -4110,6 +4110,34 @@ const MahakImportView = ({
       setBusy(false);
     }
   };
+
+  // «پاک‌کردن کامل»: همه‌ی ردیف‌های محک (به‌جز کالاهای وصل به فاکتور/رزرو) بدون هیچ تطبیق، وزن‌پرسی یا تعیین‌تکلیفی
+  // با همان نام، واحد و تعدادِ خودِ فایل محک ساخته می‌شوند.
+  const wipeTransformRows = list => list.map(r => {
+    if (r.itemId && protectedSet.has(r.itemId)) return r;
+    const std = getMahakStandardTarget(r);
+    return {
+      ...r,
+      mode: 'new',
+      itemId: '',
+      targetName: String(r.mahakName || '').trim(),
+      targetUnit: std.unit,
+      weightKg: '',
+      forcePackage: false,
+      isAmbiguous: false,
+      conflictNote: undefined,
+      wipeDirect: true
+    };
+  });
+  // اگر بعد از خواندن فایل، تیک «پاک‌کردن کامل» روشن/خاموش شود، ردیف‌ها باید از نو ساخته شوند.
+  useEffect(() => {
+    if (rows.length === 0) return;
+    if (wipeStock && rows.some(r => !r.wipeDirect && !(r.itemId && protectedSet.has(r.itemId)))) setRows(prev => wipeTransformRows(prev));else if (!wipeStock && rows.some(r => r.wipeDirect)) {
+      setRows([]);
+      setStep(1);
+      toast.show('تیک «پاک‌کردن کامل» برداشته شد؛ فایل محک را دوباره انتخاب کن.');
+    }
+  }, [wipeStock]);
   const updateRow = (id, patch) => setRows(prev => prev.map(r => r.id === id ? {
     ...r,
     ...patch
@@ -4220,6 +4248,7 @@ const MahakImportView = ({
     // ردیف‌های واقعاً unresolved قرار است در مرحله نهایی با یک تأیید کلی
     // به‌عنوان کالای جدیدِ کیلوگرمی ساخته شوند؛ بنابراین نباید دکمه
     // «ادامه به بازبینی» را به خاطر نداشتن itemId قفل کنند.
+    if (r.wipeDirect) return false;
     if (r.mode === 'existing' && !r.itemId) return false;
     if (r.mode === 'new') {
       const pseudo = {
@@ -4232,6 +4261,7 @@ const MahakImportView = ({
     return item ? !convertMahakKgToTarget(r.mahakKg, item, r.weightKg, r.forcePackage === true, r.mahakQty2, r.mahakUnit).ok : false;
   });
   const readyRows = rows.filter(r => {
+    if (r.wipeDirect) return !!r.targetName;
     if (r.mode === 'new') return !!r.targetName && !!convertMahakKgToTarget(r.mahakKg, {
       unit: r.targetUnit,
       bagWeight: Number(r.weightKg || 0) * 1000
@@ -4351,7 +4381,36 @@ const MahakImportView = ({
       };
       const prepared = [...readyRows].map(r => {
         // گارد ضد تکراری: «ایجاد جدید» با نامی که دقیقاً مال یک کالای موجود است، به‌جای ساختن کپی، به همان کالا لینک می‌شود.
-        const nameTwin = r.mode === 'new' && r.targetName ? items.find(i => normalizeMahakName(i.name) === normalizeMahakName(r.targetName)) : null;
+        const twinRaw = r.mode === 'new' && r.targetName ? items.find(i => normalizeMahakName(i.name) === normalizeMahakName(r.targetName)) : null;
+        const nameTwin = twinRaw && wipeStock && !protectedSet.has(twinRaw.id) ? null : twinRaw;
+        if (r.wipeDirect && !nameTwin) {
+          const std = getMahakStandardTarget(r);
+          const finalName = String(r.targetName || r.mahakName || '').trim();
+          nextMappings[r.normalized] = {
+            mahakName: r.mahakName,
+            itemId: null,
+            mode: 'new',
+            targetName: finalName,
+            targetUnit: std.unit,
+            weightKg: 0,
+            updatedAt: Date.now()
+          };
+          return {
+            ...r,
+            mode: 'new',
+            finalName,
+            existingItemId: null,
+            targetUnit: std.unit,
+            targetWarehouseId: r.targetWarehouseId || defaultMahakWarehouseId,
+            converted: {
+              ok: true,
+              value: std.value,
+              mode: std.mode,
+              remainder: 0,
+              weightKg: 0
+            }
+          };
+        }
         const existing = r.mode === 'existing' ? items.find(i => i.id === r.itemId) : nameTwin;
         const target = existing || {
           name: r.targetName,
@@ -5526,7 +5585,7 @@ const MotherBagRow = ({
 // ===== مستندات برنامه =====
 // نگهداری: هر تغییری که در برنامه داده می‌شود، باید این متن هم به‌روز شود (و شماره‌ی نسخه/تاریخ بالای آن).
 // هدف: هر هوش مصنوعی یا هر فردی که این فایل را می‌بیند، در کمترین زمان بفهمد برنامه چیست و کجا را باید بخواند.
-const APP_DOCS_VERSION = 'v7.35 — ۱۴۰۵/۰۹/۱۵';
+const APP_DOCS_VERSION = 'v7.36 — ۱۴۰۵/۰۹/۱۵';
 const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار یار» (Pro Mahak Sync)
 
 نسخه‌ی مستندات: ${APP_DOCS_VERSION}
@@ -5715,6 +5774,7 @@ const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار ی
   - v7.22 (build 10.30): رمز اختیاری فایل بکاپ (ماژول 32-backup-lock). بکاپ دستی، بکاپ ابری دستی و فایل نجاتِ دانلودی قفل می‌شوند؛ همگام‌سازی و نسخه‌های خودکار ابری قفل نمی‌شوند. رمز ذخیره نمی‌شود و فراموشی آن جبران‌ناپذیر است.
   - v7.29 (build 10.37): فضای Supabase در صفحه‌ی پشتیبان؛ پاک‌سازی خودکار بر اساس فضا (از ۸۵٪، کم‌کم از قدیمی‌ترین‌ها) در Supabase، Cloudflare و Google Drive.
   - v7.30 (build 10.38): اعلان‌های پشتیبان کنار آیکن ابر (رویداد هر مقصد، هشدار همگام‌سازی قدیمی و پشتیبان شبانه‌ی کهنه)؛ ورود فقط با Google (ورود با ایمیل حذف شد)؛ دکمه‌ی «آزمایش رمز» برای فایل بکاپ؛ پشتیبان شبانه همیشه تازه گرفته می‌شود.
+  - v7.36 (build 10.44): با «پاک‌کردن کاملِ بارهای قبلی»، همه‌ی ردیف‌های فایل محک (به‌جز کالاهایی که به فاکتور/رزرو وصل‌اند) بدون هیچ تطبیق، سؤال وزن کیسه یا «تعیین‌تکلیف» مستقیم با همان نام، واحد و تعدادِ خودِ محک ساخته می‌شوند؛ دیگر تبدیل حدسی بر اساس کالای قدیمی انجام نمی‌شود.
   - v7.35 (build 10.43): با «پاک‌کردن کاملِ بارهای قبلی»، هشدار «نام شبیه کالای موجود (احتمال تکراری)» فقط برای کالاهایی نشان داده می‌شود که به فاکتور/رزرو وصل‌اند و حذف نمی‌شوند؛ بقیه‌ی کالاهای شبیه‌نام هر دو حذف می‌شوند و هشدار بی‌معنی است.
   - v7.34 (build 10.42): با «پاک‌کردن کاملِ بارهای قبلی»، ردیف‌های محک که نامشان با چند کالای هم‌نام در انبار یکی بود دیگر خطای «باید دستی مشخص شوند» نمی‌دهند؛ چون همه‌ی کالاهای قبلی حذف می‌شوند، این ردیف‌ها خودکار از نو ساخته می‌شوند.
   - v7.33 (build 10.41): وقتی «پاک‌کردن کاملِ بارهای قبلی» روشن است، گزینه‌ی «محک منبع اصلی است» خاکستری و غیرفعال می‌شود (کارِ آن را خودِ پاک‌کردن کامل انجام می‌دهد) و فهرست‌های جداگانه‌ی حذف/صفر کردن نشان داده نمی‌شوند تا دو تیک با هم تداخل نکنند.

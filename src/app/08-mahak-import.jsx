@@ -314,7 +314,7 @@
                             r.itemId = ''; r.targetName = r.mahakName; r.targetUnit = 'کیلوگرم'; r.weightKg = ''; r.forcePackage = false; detachedCount++;
                         });
                     });
-                    setRows(next); setFileName(file.name || 'فایل محک'); setStep(2);
+                    setRows(wipeStock ? wipeTransformRows(next) : next); setFileName(file.name || 'فایل محک'); setStep(2);
                     if (detachedCount) setTimeout(() => toast.show(`${detachedCount} ردیف چون با ردیف دیگری روی یک کالا تداخل داشتند جدا شدند؛ در تطبیق تعیین‌تکلیفشان کن.`), 600);
                     toast.show(`فایل محک خوانده شد: ${parsedResult.totalRows} ردیف؛ ${parsedResult.zeroRows} ردیف صفر/منفی (برای صفر کردن موجودی) و ${next.length} ردیف مثبت وارد تطبیق شد.`);
                 } catch (e) {
@@ -326,6 +326,19 @@
                 } finally { setBusy(false); }
             };
 
+            // «پاک‌کردن کامل»: همه‌ی ردیف‌های محک (به‌جز کالاهای وصل به فاکتور/رزرو) بدون هیچ تطبیق، وزن‌پرسی یا تعیین‌تکلیفی
+            // با همان نام، واحد و تعدادِ خودِ فایل محک ساخته می‌شوند.
+            const wipeTransformRows = (list) => list.map(r => {
+                if (r.itemId && protectedSet.has(r.itemId)) return r;
+                const std = getMahakStandardTarget(r);
+                return {...r, mode:'new', itemId:'', targetName:String(r.mahakName||'').trim(), targetUnit:std.unit, weightKg:'', forcePackage:false, isAmbiguous:false, conflictNote:undefined, wipeDirect:true};
+            });
+            // اگر بعد از خواندن فایل، تیک «پاک‌کردن کامل» روشن/خاموش شود، ردیف‌ها باید از نو ساخته شوند.
+            useEffect(() => {
+                if (rows.length === 0) return;
+                if (wipeStock && rows.some(r => !r.wipeDirect && !(r.itemId && protectedSet.has(r.itemId)))) setRows(prev => wipeTransformRows(prev));
+                else if (!wipeStock && rows.some(r => r.wipeDirect)) { setRows([]); setStep(1); toast.show('تیک «پاک‌کردن کامل» برداشته شد؛ فایل محک را دوباره انتخاب کن.'); }
+            }, [wipeStock]);
             const updateRow = (id, patch) => setRows(prev => prev.map(r => r.id === id ? {...r, ...patch} : r));
 
             const unresolved = rows.filter(r => {
@@ -412,6 +425,7 @@ const conversionErrors = rows.filter(r => {
                 // ردیف‌های واقعاً unresolved قرار است در مرحله نهایی با یک تأیید کلی
                 // به‌عنوان کالای جدیدِ کیلوگرمی ساخته شوند؛ بنابراین نباید دکمه
                 // «ادامه به بازبینی» را به خاطر نداشتن itemId قفل کنند.
+                if (r.wipeDirect) return false;
                 if (r.mode === 'existing' && !r.itemId) return false;
                 if (r.mode === 'new') {
                     const pseudo = { unit:r.targetUnit, bagWeight:Number(r.weightKg||0)*1000 };
@@ -421,6 +435,7 @@ const conversionErrors = rows.filter(r => {
                 return item ? !convertMahakKgToTarget(r.mahakKg, item, r.weightKg, r.forcePackage === true, r.mahakQty2, r.mahakUnit).ok : false;
             });
             const readyRows = rows.filter(r => {
+                if (r.wipeDirect) return !!r.targetName;
                 if (r.mode === 'new') return !!r.targetName && !!convertMahakKgToTarget(r.mahakKg, {unit:r.targetUnit, bagWeight:Number(r.weightKg||0)*1000}, r.weightKg, r.forcePackage === true, r.mahakQty2, r.mahakUnit).ok;
                 const item = items.find(i => i.id === r.itemId);
                 return !!item && !!convertMahakKgToTarget(r.mahakKg, item, r.weightKg, r.forcePackage === true, r.mahakQty2, r.mahakUnit).ok;
@@ -512,7 +527,14 @@ const conversionErrors = rows.filter(r => {
                     const nextMappings = {...mappings};
                     const prepared = [...readyRows].map(r => {
                         // گارد ضد تکراری: «ایجاد جدید» با نامی که دقیقاً مال یک کالای موجود است، به‌جای ساختن کپی، به همان کالا لینک می‌شود.
-                        const nameTwin = r.mode==='new' && r.targetName ? items.find(i => normalizeMahakName(i.name) === normalizeMahakName(r.targetName)) : null;
+                        const twinRaw = r.mode==='new' && r.targetName ? items.find(i => normalizeMahakName(i.name) === normalizeMahakName(r.targetName)) : null;
+                        const nameTwin = (twinRaw && wipeStock && !protectedSet.has(twinRaw.id)) ? null : twinRaw;
+                        if (r.wipeDirect && !nameTwin) {
+                            const std = getMahakStandardTarget(r);
+                            const finalName = String(r.targetName || r.mahakName || '').trim();
+                            nextMappings[r.normalized] = { mahakName:r.mahakName, itemId:null, mode:'new', targetName:finalName, targetUnit:std.unit, weightKg:0, updatedAt:Date.now() };
+                            return {...r, mode:'new', finalName, existingItemId:null, targetUnit:std.unit, targetWarehouseId:r.targetWarehouseId || defaultMahakWarehouseId, converted:{ok:true, value:std.value, mode:std.mode, remainder:0, weightKg:0}};
+                        }
                         const existing = r.mode==='existing' ? items.find(i=>i.id===r.itemId) : nameTwin;
                         const target = existing || { name:r.targetName, unit:r.targetUnit || 'کیسه', bagWeight:Number(r.weightKg||0)*1000 };
                         const converted = convertMahakKgToTarget(r.mahakKg, target, r.weightKg, r.forcePackage === true, r.mahakQty2, r.mahakUnit);
