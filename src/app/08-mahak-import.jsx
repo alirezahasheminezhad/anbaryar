@@ -471,11 +471,11 @@ const conversionErrors = rows.filter(r => {
                 }
                 let autoCreateUnresolved = false;
                 if (unresolvedNew.length) {
-                    const suspected = unresolvedNew.map(r => ({ r, dups: findSuspectedDuplicates(r.mahakName, items) })).filter(x => x.dups.length);
+                    const suspected = unresolvedNew.map(r => ({ r, dups: findSuspectedDuplicates(r.mahakName, items) })).filter(x => wipeStock ? x.dups.some(d => protectedSet.has(d.id)) : x.dups.length);
                     const unitCounts = {};
                     unresolvedNew.forEach(r => { const u = getMahakStandardTarget(r).unit; unitCounts[u] = (unitCounts[u]||0)+1; });
                     const unitSummary = Object.entries(unitCounts).map(([u,n]) => `${n} ${u}`).join('، ');
-                    const dupWarning = suspected.length ? `\n\n⚠ ${suspected.length} مورد نامی بسیار شبیه کالای موجود دارند و ممکن است تکراری باشند:\n${suspected.slice(0,6).map(x => `• ${x.r.mahakName} ≈ ${x.dups[0].name}`).join('\n')}${suspected.length>6?`\n... و ${suspected.length-6} مورد دیگر`:''}\nاگر تکراری‌اند، لغو کن و اول آن‌ها را به کالای موجود لینک کن.` : '';
+                    const dupWarning = suspected.length ? `\n\n⚠ ${suspected.length} مورد نامی بسیار شبیه کالای موجود دارند و ممکن است تکراری باشند:\n${suspected.slice(0,6).map(x => `• ${x.r.mahakName} ≈ ${x.dups[0].name}`).join('\n')}${suspected.length>6?`\n... و ${suspected.length-6} مورد دیگر`:''}\n${wipeStock ? 'این کالاهای موجود به فاکتور/رزرو وصل‌اند و حذف نمی‌شوند؛ بعد از ایمپورت کالای تکراری را دستی ادغام کن.' : 'اگر تکراری‌اند، لغو کن و اول آن‌ها را به کالای موجود لینک کن.'}` : '';
                     autoCreateUnresolved = await confirmAction(
                         `${unresolvedNew.length} کالا هنوز تعیین تکلیف نشده‌اند.\n\nبا تأیید تو، این موارد با همان نام و «معیار خودِ محک» ساخته می‌شوند: واحد و تعداد از ستون‌های خود فایل محک برداشته می‌شود (${unitSummary}) — نه تبدیل حدسی به کیلوگرم.\n\nبعد از ساخت، لینک هرکدام ذخیره می‌شود تا Syncهای بعدی سریع و خودکار انجام شوند.${dupWarning}`,
                         { danger:false }
