@@ -209,7 +209,7 @@
             );
         };
 
-        const MahakImportView = ({ items, settings, onSaveSettings, onApplySync, onBackup, onClose }) => {
+        const MahakImportView = ({ items, settings, onSaveSettings, onApplySync, onBackup, onClose, protectedItemIds }) => {
             const toast = useToast();
             const confirmAction = useConfirm();
             const [rows, setRows] = useState([]);
@@ -224,6 +224,13 @@
             // نمایش صریح لیست و تأیید کاربر، نه خودکار و بی‌صدا.
             const [mahakIsMaster, setMahakIsMasterRaw] = useState(() => { try { return localStorage.getItem('anbaryar_mahak_master') !== '0'; } catch(e) { return true; } });
             const setMahakIsMaster = (v) => { setMahakIsMasterRaw(v); try { localStorage.setItem('anbaryar_mahak_master', v ? '1' : '0'); } catch(e) {} };
+            // «پاک‌کردن کاملِ بارهای قبلی»: همه‌ی کالاها از انبار حذف می‌شوند و محک آن‌ها را از نو می‌سازد.
+            // فقط کالاهایی که فاکتور در انتظار / سفارش رزروشده / امانی یا خریدِ در راه به آن‌ها وصل است
+            // (protectedItemIds) حذف نمی‌شوند؛ آن‌ها صفر می‌شوند و موجودیِ محک رویشان می‌نشیند تا رزروها نشکنند.
+            // فاکتورهای قبلاً تحویل‌شده نام کالا را داخل خودشان دارند و دست‌نخورده می‌مانند.
+            const [wipeStock, setWipeStockRaw] = useState(() => { try { return localStorage.getItem('anbaryar_mahak_wipe') === '1'; } catch(e) { return false; } });
+            const setWipeStock = (v) => { setWipeStockRaw(v); try { localStorage.setItem('anbaryar_mahak_wipe', v ? '1' : '0'); } catch(e) {} };
+            const [wipeExcludedIds, setWipeExcludedIds] = useState(() => new Set());
             const [nonPositiveRows, setNonPositiveRows] = useState([]);
             const [removeMode, setRemoveMode] = useState('zero');
             const [extraIncludedIds, setExtraIncludedIds] = useState(() => new Set());
@@ -236,7 +243,7 @@
                 try {
                     const parsedResult = await parseMahakExcelFile(file);
                     const parsed = parsedResult.rows;
-                    setNonPositiveRows(parsedResult.nonPositiveRows || []); setRemovalExcludedIds(new Set()); setExtraIncludedIds(new Set());
+                    setNonPositiveRows(parsedResult.nonPositiveRows || []); setRemovalExcludedIds(new Set()); setExtraIncludedIds(new Set()); setWipeExcludedIds(new Set());
                     const next = parsed.map((r, idx) => {
                         const norm = normalizeMahakName(r.mahakName);
                         const mappedId = mappings[norm]?.itemId;
@@ -392,6 +399,14 @@
                 ...staleCandidates.filter(c => !removalExcludedIds.has(c.item.id)).map(c => c.item),
                 ...neverLinkedItems.filter(i => extraIncludedIds.has(i.id))
             ];
+            // همه‌ی کالاهایی که موجودی غیرصفر دارند (به‌جز آن‌هایی که کاربر تیکشان را برداشته). موجودیِ ردیف‌های فایل
+            // محک بعد از صفر شدن روی همین کالاها می‌نشیند؛ پس نیازی به استثنا کردن آن‌ها نیست.
+            const protectedSet = useMemo(() => new Set(protectedItemIds || []), [protectedItemIds]);
+            const wipeCandidates = useMemo(() => (!wipeStock || rows.length === 0) ? [] : items, [wipeStock, rows, items]);
+            const wipeActive = wipeCandidates.filter(i => !wipeExcludedIds.has(i.id));
+            const wipeKeepZeroIds = wipeActive.filter(i => protectedSet.has(i.id)).map(i => i.id);
+            const wipeDeleteIds = wipeActive.filter(i => !protectedSet.has(i.id)).map(i => i.id);
+            const wipeIds = wipeActive.map(i => i.id);
 const conversionErrors = rows.filter(r => {
                 // ردیف‌های واقعاً unresolved قرار است در مرحله نهایی با یک تأیید کلی
                 // به‌عنوان کالای جدیدِ کیلوگرمی ساخته شوند؛ بنابراین نباید دکمه
@@ -469,6 +484,16 @@ const conversionErrors = rows.filter(r => {
                 // «محک منبع اصلی است»: قبل از حذف واقعیِ هر بار از انبار، یک تأیید نهایی و صریح با اسم و
                 // موجودیِ دقیقِ هرکدام گرفته می‌شود — حتی اگر کاربر از قبل توی چک‌باکس‌های مرحله بازبینی
                 // تیک زده باشد، چون این عملیات غیرقابل‌بازگشت (حذف کالا) است.
+                if (wipeStock && wipeIds.length) {
+                    const wiped = wipeActive;
+                    const wlist = wiped.slice(0, 12).map(x => `• ${x.name} — ${formatNumber(x.quantity)} ${x.unit || ''}${protectedSet.has(x.id) ? ' (به فاکتور/رزرو وصل است؛ فقط صفر می‌شود)' : ''}`).join('\n');
+                    const wmore = wiped.length > 12 ? `\n... و ${wiped.length - 12} مورد دیگر` : '';
+                    const wok = await confirmAction(
+                        `${wipeDeleteIds.length} کالا کاملاً از انبار حذف می‌شوند${wipeKeepZeroIds.length ? ` و ${wipeKeepZeroIds.length} کالایی که فاکتور در انتظار/رزرو دارد فقط صفر می‌شوند` : ''}. بعد کالاهای فایل محک خودکار ساخته می‌شوند.\n\n${wlist}${wmore}\n\nفاکتورهای قبلاً تحویل‌شده با نام کالا می‌مانند. قبل از اجرا بکاپ خودکار گرفته می‌شود و حذف قابل بازگشت نیست (فقط با بازیابی بکاپ). ادامه می‌دی؟`,
+                        { danger:true }
+                    );
+                    if (!wok) { setStep(2); return; }
+                }
                 const itemsToRemove = pendingRemovals;
                 if (itemsToRemove.length) {
                     const list = itemsToRemove.slice(0, 15).map(x => `• ${x.name} — موجودی فعلی: ${formatNumber(x.quantity)} ${x.unit || ''}`).join('\n');
@@ -508,7 +533,7 @@ const conversionErrors = rows.filter(r => {
                     });
                     const backupOk = await onBackup();
                     if (backupOk === false) throw new Error('ساخت بکاپ قبل از Sync ناموفق بود؛ برای حفظ امنیت موجودی، Sync متوقف شد.');
-                    await onApplySync(prepared, nextMappings, {fileName, importedAt:new Date().toISOString(), sourceRows:rows.length, autoCreatedCount:autoCreateUnresolved ? unresolvedNew.length : 0}, itemsToRemove, removeMode);
+                    await onApplySync(prepared, nextMappings, {fileName, importedAt:new Date().toISOString(), sourceRows:rows.length, wipeDeleteIds: wipeStock ? wipeDeleteIds : [], wipeKeepZeroIds: wipeStock ? wipeKeepZeroIds : [], autoCreatedCount:autoCreateUnresolved ? unresolvedNew.length : 0}, itemsToRemove, removeMode);
                     setStep(4);
                 } catch (e) { console.error(e); toast.show(`اعمال Sync انجام نشد: ${e.message || 'خطا'}`); }
                 finally { setBusy(false); }
@@ -539,7 +564,11 @@ const conversionErrors = rows.filter(r => {
                                     <FileSpreadsheet size={18}/> {busy?'در حال خواندن...':'انتخاب فایل محک'}
                                     <input type="file" accept=".xlsx,.xls" className="hidden" disabled={busy} onChange={e=>{const f=e.target.files?.[0]; if(f) readFile(f); e.target.value='';}}/>
                                 </label>
-                                <label className="mt-5 flex items-start gap-2 max-w-md mx-auto text-right bg-amber-50 border border-amber-200 rounded-2xl p-3 cursor-pointer">
+                                <label className="mt-5 flex items-start gap-2 max-w-md mx-auto text-right bg-red-50 border border-red-200 rounded-2xl p-3 cursor-pointer">
+                                    <input type="checkbox" checked={wipeStock} onChange={e=>setWipeStock(e.target.checked)} className="mt-1 w-4 h-4 accent-red-600 shrink-0"/>
+                                    <span className="text-[11px] text-red-800 leading-5"><b>بارهای قبلیِ انبار کلاً پاک شوند، بعد محک کالاها را از نو بسازد.</b> همه‌ی کالاهای فعلی حذف می‌شوند و کالاهای فایل محک با همان نام و موجودیِ خودِ محک ساخته می‌شوند. فقط کالاهایی که یک فاکتورِ در انتظار، رزرو، امانی یا خریدِ در راه به آن‌ها وصل است حذف نمی‌شوند (صفر می‌شوند و موجودیِ محک رویشان می‌نشیند) تا رزروها نشکنند. فاکتورهای قبلاً تحویل‌شده نامشان را نگه می‌دارند. قبل از اجرا لیست نشان داده می‌شود و بکاپ خودکار گرفته می‌شود.</span>
+                                </label>
+                                <label className="mt-3 flex items-start gap-2 max-w-md mx-auto text-right bg-amber-50 border border-amber-200 rounded-2xl p-3 cursor-pointer">
                                     <input type="checkbox" checked={mahakIsMaster} onChange={e=>setMahakIsMaster(e.target.checked)} className="mt-1 w-4 h-4 accent-amber-600 shrink-0"/>
                                     <span className="text-[11px] text-amber-800 leading-5"><b>محک منبع اصلیِ موجودی است (معیار محک).</b> اگر فعال باشد، همه‌چیز طبق خودِ محک پیش می‌رود: کالاهای جدید با همان واحد و تعدادِ فایل محک ساخته می‌شوند و کالاهایی که در محک صفر هستند یا قبلاً لینک بوده و در این فایل نیستند، موجودی‌شان صفر می‌شود (یا اگر بخواهی حذف می‌شوند). قبل از هر تغییر، لیست کامل نشانت داده می‌شود و می‌توانی تک‌تک تیک را برداری. این انتخاب یادآوری می‌شود.</span>
                                 </label>
@@ -643,6 +672,27 @@ const conversionErrors = rows.filter(r => {
                                                 </div>
                                             </details>
                                         )}
+                                    </div>
+                                )}
+                                {wipeStock && wipeCandidates.length > 0 && (
+                                    <div className="rounded-2xl border border-red-300 bg-red-50 p-4 mb-4">
+                                        <div className="flex items-center gap-2 font-black text-red-700 text-sm"><AlertTriangle size={18}/> {wipeDeleteIds.length} کالا حذف می‌شوند{wipeKeepZeroIds.length ? ` و ${wipeKeepZeroIds.length} کالا (وصل به فاکتور/رزرو) فقط صفر می‌شوند` : ''}؛ بعد محک همه را می‌سازد</div>
+                                        <p className="text-[10px] text-red-700 mt-1 mb-2">اگر کالایی را نمی‌خواهی پاک شود (مثلاً کالای داخلی خودت که در محک نیست)، تیکش را بردار. حذف قابل بازگشت نیست مگر با بازیابی بکاپ.</p>
+                                        <details>
+                                            <summary className="text-[11px] font-bold text-slate-600 cursor-pointer">نمایش / ویرایش فهرست ({wipeCandidates.length} کالا)</summary>
+                                            <div className="flex gap-3 my-2 text-[10px] font-bold">
+                                                <button type="button" onClick={()=>setWipeExcludedIds(new Set())} className="text-red-700 underline">انتخاب همه</button>
+                                                <button type="button" onClick={()=>setWipeExcludedIds(new Set(wipeCandidates.map(i=>i.id)))} className="text-slate-600 underline">برداشتن همه</button>
+                                            </div>
+                                            <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                                                {wipeCandidates.map(item => (
+                                                    <label key={item.id} className="flex items-center gap-2 bg-white border border-red-100 rounded-xl p-2 cursor-pointer">
+                                                        <input type="checkbox" checked={!wipeExcludedIds.has(item.id)} onChange={e => setWipeExcludedIds(prev => { const next = new Set(prev); if (e.target.checked) next.delete(item.id); else next.add(item.id); return next; })} className="w-4 h-4 accent-red-600 shrink-0"/>
+                                                        <div className="min-w-0 flex-1 font-bold text-xs text-slate-700 truncate">{item.name} <span className="text-[9px] text-slate-400 font-normal">— {formatNumber(item.quantity)} {item.unit||''}{protectedSet.has(item.id) ? ' — وصل به فاکتور/رزرو: فقط صفر می‌شود' : ''}</span></div>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        </details>
                                     </div>
                                 )}
                                 {(() => {

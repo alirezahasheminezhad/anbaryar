@@ -1070,10 +1070,48 @@
                     db.close();
                 }catch(err){console.warn('Backup IDB restore failed',dbName,storeName,err);}
             };
-            const handleMahakApplySync = async (preparedRows, nextMappings, syncMeta, itemsToRemove = [], removeMode = 'delete') => {
+            // شناسه‌ی کالاهایی که یک سند فعال (فاکتور در انتظار، سفارش پردازشِ رزرو/ارسال‌شده، امانیِ در انتظار، خریدِ در راه) به آن‌ها وصل است
+            const getActiveDocItemIds = () => {
+                const ids = new Set();
+                const add = (docs, ok) => (docs || []).filter(ok).forEach(d => (d.items || []).forEach(it => { if (it.itemId) ids.add(it.itemId); }));
+                add(invoices, d => d.status === 'pending');
+                add(processingOrders, d => d.status === 'reserved' || d.status === 'sent');
+                add(consignments, d => d.status === 'pending');
+                add(purchases, d => d.status === 'in_transit');
+                return [...ids];
+            };
+            const handleMahakApplySync = async (preparedRowsIn, nextMappings, syncMeta, itemsToRemove = [], removeMode = 'delete') => {
                 const finalMappings = {...nextMappings};
+                let preparedRows = preparedRowsIn;
                 setItems(prev => {
                     let next = [...prev];
+                    // پاک‌کردن کاملِ بارهای قبلی (اختیاری): کالاهای وصل‌نبه‌فاکتور/رزرو حذف می‌شوند و محک آن‌ها را از نو می‌سازد؛
+                    // کالاهای وصل‌به‌فاکتور/رزرو فقط صفر می‌شوند تا رزروها نشکنند. ردیف‌هایی که به کالای حذف‌شده وصل بودند، کالای جدید می‌سازند.
+                    const delSet = new Set(syncMeta?.wipeDeleteIds || []);
+                    const zeroSet = new Set(syncMeta?.wipeKeepZeroIds || []);
+                    const deletedOld = new Map();
+                    if (delSet.size || zeroSet.size) {
+                        const kept = [];
+                        next.forEach(it => {
+                            if (delSet.has(it.id)) {
+                                logTransaction(it, 'MAHAK_REMOVED', -(Number(it.quantity) || 0), 0, undefined, undefined, 'حذف هنگام پاک‌کردن کاملِ بارهای قبلی (همگام‌سازی محک)');
+                                deletedOld.set(it.id, it);
+                                return;
+                            }
+                            if (zeroSet.has(it.id) && (Number(it.quantity) || 0) !== 0) {
+                                logTransaction(it, 'IMPORT', -(Number(it.quantity) || 0), 0, undefined, undefined, 'همگام‌سازی محک — پاک‌کردن موجودی قبلی (وصل به فاکتور/رزرو)');
+                                kept.push({...it, quantity:0, lastUpdated:Date.now()});
+                                return;
+                            }
+                            kept.push(it);
+                        });
+                        next = kept;
+                        Object.keys(finalMappings).forEach(k => { if (deletedOld.has(finalMappings[k]?.itemId)) delete finalMappings[k]; });
+                        preparedRows = preparedRows.map(r => {
+                            const old = r.existingItemId ? deletedOld.get(r.existingItemId) : null;
+                            return old ? {...r, existingItemId:null, finalName:old.name, targetWarehouseId:old.warehouseId || r.targetWarehouseId} : r;
+                        });
+                    }
                     preparedRows.forEach(r => {
                         const convertedQty = Number(r.converted.value) || 0;
                         if (r.existingItemId) {
@@ -1134,7 +1172,8 @@
                 setAppSettings(mergedSettings); saveSettings(mergedSettings);
                 const createdCount = Number(syncMeta?.autoCreatedCount||0);
                 const removedCount = (itemsToRemove || []).length;
-                toast.show(`همگام‌سازی محک انجام شد: ${preparedRows.length} ردیف${createdCount ? ` | ${createdCount} کالای جدید خودکار ساخته شد` : ''}${removedCount ? ` | ${removedCount} کالا چون در محک نبود ${removeMode === 'zero' ? 'صفر شد' : 'حذف شد'}` : ''}`);
+                const wipedCount = (syncMeta?.wipeDeleteIds || []).length + (syncMeta?.wipeKeepZeroIds || []).length;
+                toast.show(`همگام‌سازی محک انجام شد: ${preparedRows.length} ردیف${createdCount ? ` | ${createdCount} کالای جدید خودکار ساخته شد` : ''}${wipedCount ? ` | بارهای قبلیِ ${wipedCount} کالا پاک شد` : ''}${removedCount ? ` | ${removedCount} کالا چون در محک نبود ${removeMode === 'zero' ? 'صفر شد' : 'حذف شد'}` : ''}`);
             };
             const handleSystemBackup = async () => {
                 try {
@@ -1854,7 +1893,7 @@
                                 </div>
                             </div>
                         )}
-                        {view === 'mahak-import' && <AYErrorBoundary><MahakImportView items={items} settings={appSettings} onSaveSettings={handleSaveSettings} onApplySync={handleMahakApplySync} onBackup={handleSystemBackup} onClose={()=>navigateTo('dashboard')} /></AYErrorBoundary>}
+                        {view === 'mahak-import' && <AYErrorBoundary><MahakImportView items={items} settings={appSettings} onSaveSettings={handleSaveSettings} protectedItemIds={getActiveDocItemIds()} onApplySync={handleMahakApplySync} onBackup={handleSystemBackup} onClose={()=>navigateTo('dashboard')} /></AYErrorBoundary>}
                         {view === 'mother-bag-stock' && <AYErrorBoundary><MotherBagStockView settings={appSettings} onSaveSettings={handleSaveSettings} invoices={invoices} items={items} onEditInvoice={(inv)=>{setEditingInvoice(inv); setView('pos');}} /></AYErrorBoundary>}
                         {view === 'pos' && <AYErrorBoundary><POS key={editingInvoice ? editingInvoice.id : 'new'} items={items} invoices={invoices} processingOrders={processingOrders} purchases={purchases} initialData={editingInvoice} onFinalize={handleFinalize} settings={appSettings} onUpdateSettings={handleSaveSettings} onFinalizeShipment={handleFinalizeInvoiceWithShipments} /></AYErrorBoundary>}
                         {view === 'history' && <AYErrorBoundary><InvoiceHistory invoices={invoices} settings={appSettings} onEdit={(inv)=>{setEditingInvoice(inv); setView('pos');}} inventoryItems={items} onUpdateDate={handleUpdateInvoiceDate} purchases={purchases} processingOrders={processingOrders} /></AYErrorBoundary>}
