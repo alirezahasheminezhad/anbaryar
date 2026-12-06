@@ -336,8 +336,9 @@
             // هیچ‌وقت با دکمه‌ی سریعِ «همه را کالای جدید بساز» رد شوند؛ چون این دقیقاً همان چیزی است که هر بار
             // یک کپی جدید و تکراری از کالای موجود می‌سازد. این‌ها را جدا نگه می‌داریم تا کاربر مجبور به
             // انتخاب دستیِ کالای درست (یا ادغام کالاهای تکراری) شود.
-            const unresolvedAmbiguous = unresolved.filter(r => r.isAmbiguous);
-            const unresolvedNew = unresolved.filter(r => !r.isAmbiguous);
+            // با «پاک‌کردن کاملِ بارهای قبلی» همه‌ی کالاهای تکراری هم حذف می‌شوند؛ پس ردیف‌های مبهم دیگر مشکل نیستند و از نو ساخته می‌شوند.
+            const unresolvedAmbiguous = wipeStock ? [] : unresolved.filter(r => r.isAmbiguous);
+            const unresolvedNew = wipeStock ? unresolved : unresolved.filter(r => !r.isAmbiguous);
             // پرش به اولین ردیفِ تعیین‌تکلیف‌نشده (بعد از رفع، دکمه خودکار به مورد بعدی می‌رود)
             const jumpToUnresolved = () => {
                 const r = unresolved[0]; if (!r) return;
@@ -463,7 +464,7 @@ const conversionErrors = rows.filter(r => {
                     setStep(2); return;
                 }
                 // گارد ضد تکراری: ردیف «ایجاد جدید» که نامش دقیقاً مال چند کالای موجود است باید دستی تعیین تکلیف شود.
-                const ambiguousNewRows = rows.filter(r => r.mode==='new' && r.targetName && items.filter(i => normalizeMahakName(i.name) === normalizeMahakName(r.targetName)).length > 1);
+                const ambiguousNewRows = wipeStock ? [] : rows.filter(r => r.mode==='new' && r.targetName && items.filter(i => normalizeMahakName(i.name) === normalizeMahakName(r.targetName)).length > 1);
                 if (ambiguousNewRows.length) {
                     toast.show(`${ambiguousNewRows.length} ردیف «ایجاد جدید» نامشان با چند کالای موجود یکی است (${ambiguousNewRows.slice(0,3).map(r=>r.targetName).join('، ')}). برای جلوگیری از کالای تکراری، اول کالای درست را لینک کن.`);
                     setStep(2); return;
