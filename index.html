@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.44-mahak-wipe';
+const APP_BUILD = '10.45-mahak-wipe';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -4238,7 +4238,10 @@ const MahakImportView = ({
   const pendingRemovals = [...staleCandidates.filter(c => !removalExcludedIds.has(c.item.id)).map(c => c.item), ...neverLinkedItems.filter(i => extraIncludedIds.has(i.id))];
   // همه‌ی کالاهایی که موجودی غیرصفر دارند (به‌جز آن‌هایی که کاربر تیکشان را برداشته). موجودیِ ردیف‌های فایل
   // محک بعد از صفر شدن روی همین کالاها می‌نشیند؛ پس نیازی به استثنا کردن آن‌ها نیست.
-  const protectedSet = useMemo(() => new Set(protectedItemIds || []), [protectedItemIds]);
+  // کالاهای وصل به فاکتور/رزرو هم حذف می‌شوند (فاکتور نام و تاریخچه را نگه می‌دارد و بعد از ساخت کالای هم‌نام دوباره وصل می‌شود)؛
+  // پس هیچ کالایی «محافظت‌شده» نیست. docLinkedSet فقط برای نمایش برچسب است.
+  const protectedSet = useMemo(() => new Set(), []);
+  const docLinkedSet = useMemo(() => new Set(protectedItemIds || []), [protectedItemIds]);
   const wipeCandidates = useMemo(() => !wipeStock || rows.length === 0 ? [] : items, [wipeStock, rows, items]);
   const wipeActive = wipeCandidates.filter(i => !wipeExcludedIds.has(i.id));
   const wipeKeepZeroIds = wipeActive.filter(i => protectedSet.has(i.id)).map(i => i.id);
@@ -4352,9 +4355,9 @@ const MahakImportView = ({
     // تیک زده باشد، چون این عملیات غیرقابل‌بازگشت (حذف کالا) است.
     if (wipeStock && wipeIds.length) {
       const wiped = wipeActive;
-      const wlist = wiped.slice(0, 12).map(x => `• ${x.name} — ${formatNumber(x.quantity)} ${x.unit || ''}${protectedSet.has(x.id) ? ' (به فاکتور/رزرو وصل است؛ فقط صفر می‌شود)' : ''}`).join('\n');
+      const wlist = wiped.slice(0, 12).map(x => `• ${x.name} — ${formatNumber(x.quantity)} ${x.unit || ''}${docLinkedSet.has(x.id) ? ' (فاکتور/رزرو دارد؛ نامش در فاکتور می‌ماند)' : ''}`).join('\n');
       const wmore = wiped.length > 12 ? `\n... و ${wiped.length - 12} مورد دیگر` : '';
-      const wok = await confirmAction(`${wipeDeleteIds.length} کالا کاملاً از انبار حذف می‌شوند${wipeKeepZeroIds.length ? ` و ${wipeKeepZeroIds.length} کالایی که فاکتور در انتظار/رزرو دارد فقط صفر می‌شوند` : ''}. بعد کالاهای فایل محک خودکار ساخته می‌شوند.\n\n${wlist}${wmore}\n\nفاکتورهای قبلاً تحویل‌شده با نام کالا می‌مانند. قبل از اجرا بکاپ خودکار گرفته می‌شود و حذف قابل بازگشت نیست (فقط با بازیابی بکاپ). ادامه می‌دی؟`, {
+      const wok = await confirmAction(`${wipeDeleteIds.length} کالا کاملاً از انبار حذف می‌شوند${docLinkedSet.size ? ` (${wipeActive.filter(i => docLinkedSet.has(i.id)).length} مورد فاکتور/رزرو دارد؛ فاکتورها نام کالا و تاریخچه را نگه می‌دارند و اگر کالای هم‌نام در محک باشد دوباره به آن وصل می‌شوند)` : ''}. بعد کالاهای فایل محک خودکار ساخته می‌شوند.\n\n${wlist}${wmore}\n\nفاکتورها و تاریخچه می‌مانند. قبل از اجرا بکاپ خودکار گرفته می‌شود و حذف قابل بازگشت نیست (فقط با بازیابی بکاپ). ادامه می‌دی؟`, {
         danger: true
       });
       if (!wok) {
@@ -4541,7 +4544,7 @@ const MahakImportView = ({
     className: "mt-1 w-4 h-4 accent-red-600 shrink-0"
   }), /*#__PURE__*/React.createElement("span", {
     className: "text-[11px] text-red-800 leading-5"
-  }, /*#__PURE__*/React.createElement("b", null, "\u0628\u0627\u0631\u0647\u0627\u06CC \u0642\u0628\u0644\u06CC\u0650 \u0627\u0646\u0628\u0627\u0631 \u06A9\u0644\u0627\u064B \u067E\u0627\u06A9 \u0634\u0648\u0646\u062F\u060C \u0628\u0639\u062F \u0645\u062D\u06A9 \u06A9\u0627\u0644\u0627\u0647\u0627 \u0631\u0627 \u0627\u0632 \u0646\u0648 \u0628\u0633\u0627\u0632\u062F."), " \u0647\u0645\u0647\u200C\u06CC \u06A9\u0627\u0644\u0627\u0647\u0627\u06CC \u0641\u0639\u0644\u06CC \u062D\u0630\u0641 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F \u0648 \u06A9\u0627\u0644\u0627\u0647\u0627\u06CC \u0641\u0627\u06CC\u0644 \u0645\u062D\u06A9 \u0628\u0627 \u0647\u0645\u0627\u0646 \u0646\u0627\u0645 \u0648 \u0645\u0648\u062C\u0648\u062F\u06CC\u0650 \u062E\u0648\u062F\u0650 \u0645\u062D\u06A9 \u0633\u0627\u062E\u062A\u0647 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0641\u0642\u0637 \u06A9\u0627\u0644\u0627\u0647\u0627\u06CC\u06CC \u06A9\u0647 \u06CC\u06A9 \u0641\u0627\u06A9\u062A\u0648\u0631\u0650 \u062F\u0631 \u0627\u0646\u062A\u0638\u0627\u0631\u060C \u0631\u0632\u0631\u0648\u060C \u0627\u0645\u0627\u0646\u06CC \u06CC\u0627 \u062E\u0631\u06CC\u062F\u0650 \u062F\u0631 \u0631\u0627\u0647 \u0628\u0647 \u0622\u0646\u200C\u0647\u0627 \u0648\u0635\u0644 \u0627\u0633\u062A \u062D\u0630\u0641 \u0646\u0645\u06CC\u200C\u0634\u0648\u0646\u062F (\u0635\u0641\u0631 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F \u0648 \u0645\u0648\u062C\u0648\u062F\u06CC\u0650 \u0645\u062D\u06A9 \u0631\u0648\u06CC\u0634\u0627\u0646 \u0645\u06CC\u200C\u0646\u0634\u06CC\u0646\u062F) \u062A\u0627 \u0631\u0632\u0631\u0648\u0647\u0627 \u0646\u0634\u06A9\u0646\u0646\u062F. \u0641\u0627\u06A9\u062A\u0648\u0631\u0647\u0627\u06CC \u0642\u0628\u0644\u0627\u064B \u062A\u062D\u0648\u06CC\u0644\u200C\u0634\u062F\u0647 \u0646\u0627\u0645\u0634\u0627\u0646 \u0631\u0627 \u0646\u06AF\u0647 \u0645\u06CC\u200C\u062F\u0627\u0631\u0646\u062F. \u0642\u0628\u0644 \u0627\u0632 \u0627\u062C\u0631\u0627 \u0644\u06CC\u0633\u062A \u0646\u0634\u0627\u0646 \u062F\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F \u0648 \u0628\u06A9\u0627\u067E \u062E\u0648\u062F\u06A9\u0627\u0631 \u06AF\u0631\u0641\u062A\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.")), /*#__PURE__*/React.createElement("label", {
+  }, /*#__PURE__*/React.createElement("b", null, "\u0628\u0627\u0631\u0647\u0627\u06CC \u0642\u0628\u0644\u06CC\u0650 \u0627\u0646\u0628\u0627\u0631 \u06A9\u0644\u0627\u064B \u067E\u0627\u06A9 \u0634\u0648\u0646\u062F\u060C \u0628\u0639\u062F \u0645\u062D\u06A9 \u06A9\u0627\u0644\u0627\u0647\u0627 \u0631\u0627 \u0627\u0632 \u0646\u0648 \u0628\u0633\u0627\u0632\u062F."), " \u0647\u0645\u0647\u200C\u06CC \u06A9\u0627\u0644\u0627\u0647\u0627\u06CC \u0641\u0639\u0644\u06CC (\u062D\u062A\u06CC \u0622\u0646\u200C\u0647\u0627\u06CC\u06CC \u06A9\u0647 \u0641\u0627\u06A9\u062A\u0648\u0631 \u06CC\u0627 \u0631\u0632\u0631\u0648 \u062F\u0627\u0631\u0646\u062F) \u062D\u0630\u0641 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F \u0648 \u06A9\u0627\u0644\u0627\u0647\u0627\u06CC \u0641\u0627\u06CC\u0644 \u0645\u062D\u06A9 \u0628\u0627 \u0647\u0645\u0627\u0646 \u0646\u0627\u0645 \u0648 \u0648\u0627\u062D\u062F \u0648 \u062A\u0639\u062F\u0627\u062F\u0650 \u062E\u0648\u062F\u0650 \u0645\u062D\u06A9 \u0633\u0627\u062E\u062A\u0647 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0641\u0627\u06A9\u062A\u0648\u0631\u0647\u0627 (\u062A\u062D\u0648\u06CC\u0644\u200C\u0634\u062F\u0647\u060C \u062F\u0631 \u0627\u0646\u062A\u0638\u0627\u0631 \u0648 \u0631\u0632\u0631\u0648) \u0648 \u062A\u0627\u0631\u06CC\u062E\u0686\u0647 \u0646\u0627\u0645 \u06A9\u0627\u0644\u0627 \u0631\u0627 \u0646\u06AF\u0647 \u0645\u06CC\u200C\u062F\u0627\u0631\u0646\u062F \u0648 \u0627\u06AF\u0631 \u06A9\u0627\u0644\u0627\u06CC \u0647\u0645\u200C\u0646\u0627\u0645 \u062F\u0631 \u0645\u062D\u06A9 \u0628\u0627\u0634\u062F\u060C \u0631\u0632\u0631\u0648\u0647\u0627 \u062F\u0648\u0628\u0627\u0631\u0647 \u0628\u0647 \u0647\u0645\u0627\u0646 \u0648\u0635\u0644 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F\u061B \u0627\u06AF\u0631 \u0646\u0628\u0627\u0634\u062F\u060C \u0641\u0642\u0637 \u0646\u0627\u0645 \u062F\u0631 \u0641\u0627\u06A9\u062A\u0648\u0631 \u0645\u06CC\u200C\u0645\u0627\u0646\u062F \u0648 \u0645\u0648\u0642\u0639 \u062A\u062D\u0648\u06CC\u0644 \u0686\u06CC\u0632\u06CC \u0627\u0632 \u0627\u0646\u0628\u0627\u0631 \u06A9\u0645 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F. \u0642\u0628\u0644 \u0627\u0632 \u0627\u062C\u0631\u0627 \u0644\u06CC\u0633\u062A \u0646\u0634\u0627\u0646 \u062F\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F \u0648 \u0628\u06A9\u0627\u067E \u062E\u0648\u062F\u06A9\u0627\u0631 \u06AF\u0631\u0641\u062A\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.")), /*#__PURE__*/React.createElement("label", {
     className: `mt-3 flex items-start gap-2 max-w-md mx-auto text-right bg-amber-50 border border-amber-200 rounded-2xl p-3 ${wipeStock ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`
   }, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
@@ -4761,7 +4764,7 @@ const MahakImportView = ({
     className: "flex items-center gap-2 font-black text-red-700 text-sm"
   }, /*#__PURE__*/React.createElement(AlertTriangle, {
     size: 18
-  }), " ", wipeDeleteIds.length, " \u06A9\u0627\u0644\u0627 \u062D\u0630\u0641 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F", wipeKeepZeroIds.length ? ` و ${wipeKeepZeroIds.length} کالا (وصل به فاکتور/رزرو) فقط صفر می‌شوند` : '', "\u061B \u0628\u0639\u062F \u0645\u062D\u06A9 \u0647\u0645\u0647 \u0631\u0627 \u0645\u06CC\u200C\u0633\u0627\u0632\u062F"), /*#__PURE__*/React.createElement("p", {
+  }), " ", wipeDeleteIds.length, " \u06A9\u0627\u0644\u0627 \u062D\u0630\u0641 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F \u0648 \u0628\u0639\u062F \u0645\u062D\u06A9 \u0647\u0645\u0647 \u0631\u0627 \u0627\u0632 \u0646\u0648 \u0645\u06CC\u200C\u0633\u0627\u0632\u062F"), /*#__PURE__*/React.createElement("p", {
     className: "text-[10px] text-red-700 mt-1 mb-2"
   }, "\u0627\u06AF\u0631 \u06A9\u0627\u0644\u0627\u06CC\u06CC \u0631\u0627 \u0646\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u06CC \u067E\u0627\u06A9 \u0634\u0648\u062F (\u0645\u062B\u0644\u0627\u064B \u06A9\u0627\u0644\u0627\u06CC \u062F\u0627\u062E\u0644\u06CC \u062E\u0648\u062F\u062A \u06A9\u0647 \u062F\u0631 \u0645\u062D\u06A9 \u0646\u06CC\u0633\u062A)\u060C \u062A\u06CC\u06A9\u0634 \u0631\u0627 \u0628\u0631\u062F\u0627\u0631. \u062D\u0630\u0641 \u0642\u0627\u0628\u0644 \u0628\u0627\u0632\u06AF\u0634\u062A \u0646\u06CC\u0633\u062A \u0645\u06AF\u0631 \u0628\u0627 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0628\u06A9\u0627\u067E."), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", {
     className: "text-[11px] font-bold text-slate-600 cursor-pointer"
@@ -4793,7 +4796,7 @@ const MahakImportView = ({
     className: "min-w-0 flex-1 font-bold text-xs text-slate-700 truncate"
   }, item.name, " ", /*#__PURE__*/React.createElement("span", {
     className: "text-[9px] text-slate-400 font-normal"
-  }, "\u2014 ", formatNumber(item.quantity), " ", item.unit || '', protectedSet.has(item.id) ? ' — وصل به فاکتور/رزرو: فقط صفر می‌شود' : ''))))))), (() => {
+  }, "\u2014 ", formatNumber(item.quantity), " ", item.unit || '', docLinkedSet.has(item.id) ? ' — فاکتور/رزرو دارد؛ نامش در فاکتور می‌ماند' : ''))))))), (() => {
     // بررسی وزن کیسه‌ها: برای کالاهایی که وزن کیسه مشخص است، کیلوی محک ÷ وزن کیسه = تعداد را نشان می‌دهد؛
     // با تغییر وزن (یا تعداد واقعی) نتیجه عوض می‌شود و با Sync روی خود کالا هم ذخیره می‌شود.
     const bagRows = rows.filter(r => Number(r.weightKg) > 0 && Number(r.mahakKg) > 0 && !['کیلوگرم', 'کیلو'].includes(r.targetUnit));
@@ -5585,7 +5588,7 @@ const MotherBagRow = ({
 // ===== مستندات برنامه =====
 // نگهداری: هر تغییری که در برنامه داده می‌شود، باید این متن هم به‌روز شود (و شماره‌ی نسخه/تاریخ بالای آن).
 // هدف: هر هوش مصنوعی یا هر فردی که این فایل را می‌بیند، در کمترین زمان بفهمد برنامه چیست و کجا را باید بخواند.
-const APP_DOCS_VERSION = 'v7.36 — ۱۴۰۵/۰۹/۱۵';
+const APP_DOCS_VERSION = 'v7.37 — ۱۴۰۵/۰۹/۱۵';
 const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار یار» (Pro Mahak Sync)
 
 نسخه‌ی مستندات: ${APP_DOCS_VERSION}
@@ -5774,6 +5777,7 @@ const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار ی
   - v7.22 (build 10.30): رمز اختیاری فایل بکاپ (ماژول 32-backup-lock). بکاپ دستی، بکاپ ابری دستی و فایل نجاتِ دانلودی قفل می‌شوند؛ همگام‌سازی و نسخه‌های خودکار ابری قفل نمی‌شوند. رمز ذخیره نمی‌شود و فراموشی آن جبران‌ناپذیر است.
   - v7.29 (build 10.37): فضای Supabase در صفحه‌ی پشتیبان؛ پاک‌سازی خودکار بر اساس فضا (از ۸۵٪، کم‌کم از قدیمی‌ترین‌ها) در Supabase، Cloudflare و Google Drive.
   - v7.30 (build 10.38): اعلان‌های پشتیبان کنار آیکن ابر (رویداد هر مقصد، هشدار همگام‌سازی قدیمی و پشتیبان شبانه‌ی کهنه)؛ ورود فقط با Google (ورود با ایمیل حذف شد)؛ دکمه‌ی «آزمایش رمز» برای فایل بکاپ؛ پشتیبان شبانه همیشه تازه گرفته می‌شود.
+  - v7.37 (build 10.45): «پاک‌کردن کاملِ بارهای قبلی» حالا همه‌ی کالاها را حذف می‌کند، حتی آن‌هایی که فاکتور در انتظار/رزرو/امانی/خرید در راه دارند. فاکتورها و تاریخچه نام کالا را نگه می‌دارند؛ اگر کالای هم‌نام (بدون توجه به فاصله) از محک ساخته شود، سندها دوباره به آن وصل می‌شوند و رزرو روی کالای جدید می‌ماند؛ اگر نباشد، فقط نام در سند می‌ماند و تحویل بدون کسر از انبار انجام می‌شود.
   - v7.36 (build 10.44): با «پاک‌کردن کاملِ بارهای قبلی»، همه‌ی ردیف‌های فایل محک (به‌جز کالاهایی که به فاکتور/رزرو وصل‌اند) بدون هیچ تطبیق، سؤال وزن کیسه یا «تعیین‌تکلیف» مستقیم با همان نام، واحد و تعدادِ خودِ محک ساخته می‌شوند؛ دیگر تبدیل حدسی بر اساس کالای قدیمی انجام نمی‌شود.
   - v7.35 (build 10.43): با «پاک‌کردن کاملِ بارهای قبلی»، هشدار «نام شبیه کالای موجود (احتمال تکراری)» فقط برای کالاهایی نشان داده می‌شود که به فاکتور/رزرو وصل‌اند و حذف نمی‌شوند؛ بقیه‌ی کالاهای شبیه‌نام هر دو حذف می‌شوند و هشدار بی‌معنی است.
   - v7.34 (build 10.42): با «پاک‌کردن کاملِ بارهای قبلی»، ردیف‌های محک که نامشان با چند کالای هم‌نام در انبار یکی بود دیگر خطای «باید دستی مشخص شوند» نمی‌دهند؛ چون همه‌ی کالاهای قبلی حذف می‌شوند، این ردیف‌ها خودکار از نو ساخته می‌شوند.
@@ -20845,6 +20849,36 @@ const App = () => {
         logTransaction(next[idx], 'MAHAK_REMOVED', -(Number(next[idx].quantity) || 0), 0, undefined, undefined, 'حذف‌شده از محک هنگام همگام‌سازی');
         next.splice(idx, 1);
       });
+      // کالاهای حذف‌شده‌ای که فاکتور/رزرو/امانی/خرید دارند: اگر کالای هم‌نامی (بدون توجه به فاصله) دوباره از محک ساخته شد،
+      // سندها به آن وصل می‌شوند تا رزروها روی کالای جدید بمانند. اگر نبود، فقط نامِ ثبت‌شده در سند می‌ماند
+      // و ارسال/تحویل بدون کسر از انبار کار می‌کند.
+      if (deletedOld.size) {
+        const byKey = new Map();
+        next.forEach(i => {
+          const k = compactMahakName(i.name);
+          if (!byKey.has(k)) byKey.set(k, i);
+        });
+        const remap = new Map();
+        deletedOld.forEach((old, id) => {
+          const n = byKey.get(compactMahakName(old.name));
+          if (n) remap.set(id, n.id);
+        });
+        if (remap.size) {
+          const fix = docs => (docs || []).map(d => (d.items || []).some(it => remap.has(it.itemId)) ? {
+            ...d,
+            items: d.items.map(it => remap.has(it.itemId) ? {
+              ...it,
+              itemId: remap.get(it.itemId)
+            } : it)
+          } : d);
+          setTimeout(() => {
+            setInvoices(fix);
+            setProcessingOrders(fix);
+            setConsignments(fix);
+            setPurchases(fix);
+          }, 0);
+        }
+      }
       return next;
     });
     const mergedSettings = {

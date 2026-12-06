@@ -1166,6 +1166,19 @@
                         logTransaction(next[idx], 'MAHAK_REMOVED', -(Number(next[idx].quantity) || 0), 0, undefined, undefined, 'حذف‌شده از محک هنگام همگام‌سازی');
                         next.splice(idx, 1);
                     });
+                    // کالاهای حذف‌شده‌ای که فاکتور/رزرو/امانی/خرید دارند: اگر کالای هم‌نامی (بدون توجه به فاصله) دوباره از محک ساخته شد،
+                    // سندها به آن وصل می‌شوند تا رزروها روی کالای جدید بمانند. اگر نبود، فقط نامِ ثبت‌شده در سند می‌ماند
+                    // و ارسال/تحویل بدون کسر از انبار کار می‌کند.
+                    if (deletedOld.size) {
+                        const byKey = new Map();
+                        next.forEach(i => { const k = compactMahakName(i.name); if (!byKey.has(k)) byKey.set(k, i); });
+                        const remap = new Map();
+                        deletedOld.forEach((old, id) => { const n = byKey.get(compactMahakName(old.name)); if (n) remap.set(id, n.id); });
+                        if (remap.size) {
+                            const fix = docs => (docs || []).map(d => (d.items || []).some(it => remap.has(it.itemId)) ? {...d, items:d.items.map(it => remap.has(it.itemId) ? {...it, itemId:remap.get(it.itemId)} : it)} : d);
+                            setTimeout(() => { setInvoices(fix); setProcessingOrders(fix); setConsignments(fix); setPurchases(fix); }, 0);
+                        }
+                    }
                     return next;
                 });
                 const mergedSettings = {...appSettings, mahakMappings:finalMappings, mahakLastSync:syncMeta?.importedAt || new Date().toISOString(), mahakLastAutoCreatedCount:Number(syncMeta?.autoCreatedCount||0)};
