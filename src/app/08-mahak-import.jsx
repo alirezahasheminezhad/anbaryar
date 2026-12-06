@@ -367,7 +367,7 @@
             const positiveTargetIds = new Set(rows.filter(r => r.mode === 'existing' && r.itemId).map(r => r.itemId));
             // «محک منبع اصلی است»: کالایی که در محک صفر/منفی است، یا قبلاً لینک بوده و حالا در فایل نیست
             const staleCandidates = useMemo(() => {
-                if (!mahakIsMaster || rows.length === 0) return [];
+                if (!mahakIsMaster || wipeStock || rows.length === 0) return [];
                 const out = new Map();
                 const add = (item, mahakName, reason) => {
                     if (!item || positiveTargetIds.has(item.id) || out.has(item.id)) return;
@@ -387,14 +387,14 @@
                     add(items.find(i => i.id === m.itemId), m.mahakName, 'missing');
                 });
                 return [...out.values()];
-            }, [mahakIsMaster, rows, items, mappings, nonPositiveRows, removeMode]);
+            }, [mahakIsMaster, wipeStock, rows, items, mappings, nonPositiveRows, removeMode]);
             // کالاهایی که هرگز به محک لینک نشده‌اند و در فایل هم نیستند (ممکن است کالای داخلی خودت باشند؛ پیش‌فرض دست‌نخورده)
             const neverLinkedItems = useMemo(() => {
-                if (!mahakIsMaster || rows.length === 0) return [];
+                if (!mahakIsMaster || wipeStock || rows.length === 0) return [];
                 const linked = new Set(Object.values(mappings).map(m => m?.itemId).filter(Boolean));
                 const touched = new Set([...positiveTargetIds, ...staleCandidates.map(c => c.item.id)]);
                 return items.filter(i => !touched.has(i.id) && !linked.has(i.id) && (removeMode === 'delete' || (Number(i.quantity) || 0) !== 0));
-            }, [mahakIsMaster, rows, items, mappings, staleCandidates, removeMode]);
+            }, [mahakIsMaster, wipeStock, rows, items, mappings, staleCandidates, removeMode]);
             const pendingRemovals = [
                 ...staleCandidates.filter(c => !removalExcludedIds.has(c.item.id)).map(c => c.item),
                 ...neverLinkedItems.filter(i => extraIncludedIds.has(i.id))
@@ -568,9 +568,9 @@ const conversionErrors = rows.filter(r => {
                                     <input type="checkbox" checked={wipeStock} onChange={e=>setWipeStock(e.target.checked)} className="mt-1 w-4 h-4 accent-red-600 shrink-0"/>
                                     <span className="text-[11px] text-red-800 leading-5"><b>بارهای قبلیِ انبار کلاً پاک شوند، بعد محک کالاها را از نو بسازد.</b> همه‌ی کالاهای فعلی حذف می‌شوند و کالاهای فایل محک با همان نام و موجودیِ خودِ محک ساخته می‌شوند. فقط کالاهایی که یک فاکتورِ در انتظار، رزرو، امانی یا خریدِ در راه به آن‌ها وصل است حذف نمی‌شوند (صفر می‌شوند و موجودیِ محک رویشان می‌نشیند) تا رزروها نشکنند. فاکتورهای قبلاً تحویل‌شده نامشان را نگه می‌دارند. قبل از اجرا لیست نشان داده می‌شود و بکاپ خودکار گرفته می‌شود.</span>
                                 </label>
-                                <label className="mt-3 flex items-start gap-2 max-w-md mx-auto text-right bg-amber-50 border border-amber-200 rounded-2xl p-3 cursor-pointer">
-                                    <input type="checkbox" checked={mahakIsMaster} onChange={e=>setMahakIsMaster(e.target.checked)} className="mt-1 w-4 h-4 accent-amber-600 shrink-0"/>
-                                    <span className="text-[11px] text-amber-800 leading-5"><b>محک منبع اصلیِ موجودی است (معیار محک).</b> اگر فعال باشد، همه‌چیز طبق خودِ محک پیش می‌رود: کالاهای جدید با همان واحد و تعدادِ فایل محک ساخته می‌شوند و کالاهایی که در محک صفر هستند یا قبلاً لینک بوده و در این فایل نیستند، موجودی‌شان صفر می‌شود (یا اگر بخواهی حذف می‌شوند). قبل از هر تغییر، لیست کامل نشانت داده می‌شود و می‌توانی تک‌تک تیک را برداری. این انتخاب یادآوری می‌شود.</span>
+                                <label className={`mt-3 flex items-start gap-2 max-w-md mx-auto text-right bg-amber-50 border border-amber-200 rounded-2xl p-3 ${wipeStock ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+                                    <input type="checkbox" checked={mahakIsMaster || wipeStock} disabled={wipeStock} onChange={e=>setMahakIsMaster(e.target.checked)} className="mt-1 w-4 h-4 accent-amber-600 shrink-0"/>
+                                    <span className="text-[11px] text-amber-800 leading-5"><b>محک منبع اصلیِ موجودی است (معیار محک).</b> اگر فعال باشد، همه‌چیز طبق خودِ محک پیش می‌رود: کالاهای جدید با همان واحد و تعدادِ فایل محک ساخته می‌شوند و کالاهایی که در محک صفر هستند یا قبلاً لینک بوده و در این فایل نیستند، موجودی‌شان صفر می‌شود (یا اگر بخواهی حذف می‌شوند). قبل از هر تغییر، لیست کامل نشانت داده می‌شود و می‌توانی تک‌تک تیک را برداری. این انتخاب یادآوری می‌شود. <b className="text-red-700">{wipeStock ? '(با تیک پاک‌کردن کامل، این گزینه خودکار انجام می‌شود و لازم نیست.)' : ''}</b></span>
                                 </label>
                                 {(settings?.warehouses || []).length > 0 && (
                                     <div className="mt-3 max-w-md mx-auto flex items-center justify-center gap-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-2xl p-3">
@@ -637,7 +637,7 @@ const conversionErrors = rows.filter(r => {
                                         {targetConflicts.map(c => <div key={c.item.id} className="bg-white border border-amber-100 rounded-xl p-2 text-xs mb-1"><b>{c.item.name}</b> ← {c.rows.map(r => `${r.mahakName} (${formatNumber(r.mahakKg)} kg)`).join(' | ')}</div>)}
                                     </div>
                                 )}
-                                {mahakIsMaster && (staleCandidates.length > 0 || neverLinkedItems.length > 0) && (
+                                {mahakIsMaster && !wipeStock && (staleCandidates.length > 0 || neverLinkedItems.length > 0) && (
                                     <div className="rounded-2xl border border-red-300 bg-red-50 p-4 mb-4">
                                         <div className="flex items-center gap-2 font-black text-red-700 text-sm"><AlertTriangle size={18}/> {staleCandidates.length} کالا در محک موجودی ندارند یا در فایل نیستند</div>
                                         <div className="flex gap-4 flex-wrap my-2 text-[11px] font-bold text-slate-700">
