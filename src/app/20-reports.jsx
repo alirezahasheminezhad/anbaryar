@@ -266,7 +266,7 @@
             const [selectedId, setSelectedId] = useState('');
             const matches = useMemo(() => {
                 if (!search.trim()) return [];
-                return (items || []).filter(it => smartSearchMatch(`${it.name} ${it.brand || ''} ${it.tag || ''}`, search)).slice(0, 8);
+                return (items || []).filter(it => smartSearchMatch(`${it.name} ${it.brand || ''} ${it.tag || ''}`, search));
             }, [items, search]);
             const selectedItem = (items || []).find(i => i.id === selectedId) || null;
             const CATEGORY_MAP = {
@@ -292,7 +292,7 @@
                         <Search className="absolute right-2.5 top-2.5 text-slate-400" size={14}/>
                         <input value={search} onChange={e => { setSearch(e.target.value); setSelectedId(''); }} placeholder="نام کالا را جستجو کنید..." className="w-full p-2.5 pr-8 rounded-full border border-slate-200 bg-white text-sm outline-none focus:border-indigo-400" />
                         {matches.length > 0 && !selectedId && (
-                            <div className="mt-1 bg-white border border-slate-200 rounded-xl shadow-sm divide-y divide-slate-100 overflow-hidden">
+                            <div className="mt-1 bg-white border border-slate-200 rounded-xl shadow-sm divide-y divide-slate-100 max-h-72 overflow-y-auto">
                                 {matches.map(it => (
                                     <button key={it.id} onClick={() => { setSelectedId(it.id); setSearch(`${it.name}${it.brand ? ' ' + it.brand : ''}`); }} className="w-full text-right p-2 text-xs hover:bg-slate-50 flex items-center justify-between">
                                         <span>{it.name} {it.brand}</span><span className="text-slate-400">موجودی: {formatNumber(it.quantity)}</span>

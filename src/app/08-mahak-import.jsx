@@ -23,7 +23,8 @@
         const smartSearchMatch = (haystack, needle) => {
             const n = normalizeMahakName(needle);
             if (!n) return true;
-            return normalizeMahakName(haystack).includes(n);
+            const hay = normalizeMahakName(haystack);
+            return n.split(' ').every(w => hay.includes(w));
         };
 
         // نسخهٔ بهترِ جستجو برای دراپ‌داون‌های افزودن/فروش کالا: مشکل حالت قبلی این بود که کل عبارتِ جستجو

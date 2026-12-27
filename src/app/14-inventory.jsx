@@ -234,7 +234,7 @@
                     if (!q) return true;
                     const hay = `${it.name || ''} ${it.brand || ''} ${it.tag || ''} ${it.id || ''}`;
                     return smartSearchMatch(hay, q);
-                }).slice(0, 30);
+                });
             }, [items, search, selectedIds, reservedCounts]);
 
             const selectedItems = useMemo(() => (items || []).filter(it => selectedIds.includes(it.id)), [items, selectedIds]);
@@ -390,11 +390,11 @@
                 setD({...d, name: val});
                 if (val.trim().length > 1 && items && items.length > 0) {
                     const seen = new Set();
-                    const matches = items.filter(item => smartSearchMatch(item.name, val)).filter(item => {
+                    const matches = items.filter(item => smartItemMatch(item, val)).filter(item => {
                         const key = item.name + '|' + item.brand + '|' + item.tag;
                         if (seen.has(key)) return false;
                         seen.add(key); return true;
-                    }).slice(0, 6);
+                    });
                     setSuggestions(matches);
                     setShowSugg(matches.length > 0);
                 } else {
@@ -774,7 +774,7 @@
                 setData({...data, name: val});
                 if (linkedItem && linkedItem.name !== val) setLinkedItem(null);
                 if (val.length > 1 && items && items.length) {
-                    const matches = items.filter(i => smartSearchMatch(i.name, val)).slice(0, 6);
+                    const matches = items.filter(i => smartItemMatch(i, val));
                     setSuggestions(matches);
                     setShowSugg(matches.length > 0);
                 } else {

@@ -30,7 +30,7 @@
                 return items.filter(it => it.name && (!q.trim() || smartItemMatch(it, q))).filter(it => {
                     if (seen.has(it.name)) return false;
                     seen.add(it.name); return true;
-                }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'fa')).slice(0, 40);
+                }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'fa'));
             }, [items, r.product]);
 
             const selectProduct = (name) => {

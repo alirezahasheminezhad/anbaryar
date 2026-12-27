@@ -80,7 +80,7 @@
             }, [invoices, processingOrders, inventoryItems]);
 
             const q = normalizeMahakName(query);
-            const filteredRows = q ? rows.filter(r => normalizeMahakName(r.itemName).includes(q) || normalizeMahakName(r.party).includes(q)) : rows;
+            const filteredRows = q ? rows.filter(r => smartSearchMatch(`${r.itemName} ${r.party}`, q)) : rows;
 
             const byItem = useMemo(() => {
                 const map = {};
@@ -187,6 +187,7 @@
             // سررسید، همه اینجا و فقط اینجا پرسیده می‌شود — نه در صفحه‌ی مشاهده و نه در ویرایش)
             const [confirmingInv, setConfirmingInv] = useState(null);
             const [pendingFilter, setPendingFilter] = useState('all');
+            const [pendingSearch, setPendingSearch] = useState('');
             const [showOutputsReport, setShowOutputsReport] = useState(false);
             const totalCount = pendingInvoices.length + inTransitPurchases.length + activeProcessing.length + pendingConsignments.length;
 
@@ -212,8 +213,10 @@
                 else if (pendingFilter === 'purchase') filtered = rows.filter(r => r.kind === 'purchase');
                 else if (pendingFilter === 'processing') filtered = rows.filter(r => r.kind === 'processing');
                 else if (pendingFilter === 'consignment') filtered = rows.filter(r => r.kind === 'consignment');
+                if (pendingSearch.trim()) filtered = filtered.filter(({ data: d }) => smartSearchMatch([d.customer, d.supplier, d.recipient, d.party, d.description,
+                    ...(d.items || []).map(i => { const x = resolveItemDisplay(i, inventoryItems, true).display; return `${x.name || ''} ${x.brand || ''} ${x.tag || ''} ${i.name || ''}`; })].filter(Boolean).join(' '), pendingSearch));
                 return filtered.sort((a,b) => pendingFilter === 'oldest' ? a.ts-b.ts : b.ts-a.ts);
-            }, [pendingInvoices, inTransitPurchases, activeProcessing, pendingConsignments, pendingFilter]);
+            }, [pendingInvoices, inTransitPurchases, activeProcessing, pendingConsignments, pendingFilter, pendingSearch, inventoryItems]);
 
             const kindMeta = {
                 invoice: { label: 'فاکتور در انتظار', badge: 'bg-amber-100 text-amber-800 border-amber-200', icon: Truck },
@@ -266,6 +269,7 @@
                                 </button>
                             ))}
                         </div>
+                        <div className="relative mt-3"><Search size={16} className="absolute right-3 top-3 text-slate-400"/><input type="search" aria-label="جستجو در بارهای رزرو" value={pendingSearch} onChange={e => setPendingSearch(e.target.value)} placeholder="جستجو: کالا، برند، مشتری..." className="w-full h-10 pr-9 pl-3 rounded-full border border-slate-200 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"/></div>
                         <div className="flex items-center gap-2 mt-3.5 text-[11px]"><span className="text-slate-400 font-bold">مرتب‌سازی:</span>
                             {[{key:'newest',label:'جدیدترین'},{key:'oldest',label:'قدیمی‌ترین'}].map(s => (<button key={s.key} type="button" onClick={()=>setPendingFilter(s.key)} aria-pressed={pendingFilter===s.key} className={`px-3 py-1 rounded-full border font-bold transition ${pendingFilter===s.key?'bg-slate-800 text-white border-slate-800':'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{s.label}</button>))}
                             <span className="mr-auto text-[10px] text-slate-400 font-bold hidden sm:inline">{formatNumber(combined.length)} مورد</span>

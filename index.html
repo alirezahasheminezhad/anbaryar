@@ -2622,7 +2622,7 @@ const IDB_STORE = 'app';
 const IDB_DATA_KEY = 'secure-data';
 const IDB_FALLBACK_KEY = 'plain-data-fallback';
 const APP_SCHEMA_VERSION = 11;
-const APP_BUILD = '10.45-mahak-wipe';
+const APP_BUILD = '10.46-search-today';
 
 // ------------------------------------------------------------------
 // امنیت و ذخیره‌سازی محلی، IndexedDB
@@ -3595,7 +3595,8 @@ const normalizeMahakName = value => String(value || '').replace(/[يى]/g, 'ی')
 const smartSearchMatch = (haystack, needle) => {
   const n = normalizeMahakName(needle);
   if (!n) return true;
-  return normalizeMahakName(haystack).includes(n);
+  const hay = normalizeMahakName(haystack);
+  return n.split(' ').every(w => hay.includes(w));
 };
 
 // نسخهٔ بهترِ جستجو برای دراپ‌داون‌های افزودن/فروش کالا: مشکل حالت قبلی این بود که کل عبارتِ جستجو
@@ -5372,7 +5373,7 @@ const MotherBagRow = ({
       if (seen.has(it.name)) return false;
       seen.add(it.name);
       return true;
-    }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'fa')).slice(0, 40);
+    }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'fa'));
   }, [items, r.product]);
   const selectProduct = name => {
     updateRow(r.id, 'product', name);
@@ -5588,10 +5589,12 @@ const MotherBagRow = ({
 // ===== مستندات برنامه =====
 // نگهداری: هر تغییری که در برنامه داده می‌شود، باید این متن هم به‌روز شود (و شماره‌ی نسخه/تاریخ بالای آن).
 // هدف: هر هوش مصنوعی یا هر فردی که این فایل را می‌بیند، در کمترین زمان بفهمد برنامه چیست و کجا را باید بخواند.
-const APP_DOCS_VERSION = 'v7.37 — ۱۴۰۵/۰۹/۱۵';
+const APP_DOCS_VERSION = 'v7.38 — ۱۴۰۵/۱۰/۰۶';
 const APP_DOCS_MD = `# مستندات کامل برنامه‌ی «انبار یار» (Pro Mahak Sync)
 
 نسخه‌ی مستندات: ${APP_DOCS_VERSION}
+
+تازه‌ها (build 10.46): جستجوی کلمه‌به‌کلمه و بدون سقف نتایج؛ جستجو در خروجی‌های در انتظار؛ فیلتر مشتری در فاکتورها؛ دکمه‌ی «تاریخ امروز» کنار تاریخ سندها.
 
 ## ۰. راهنمای خواندن برای هوش مصنوعی (اولویت مطالعه)
 ۱. این مستندات را از ابتدا تا انتها بخوان؛ بخش «قوانین مهم محاسبه» و «مدل داده‌ها» برای هر تغییر الزامی است.
@@ -6596,7 +6599,7 @@ const PendingOutputsReportModal = ({
     return out;
   }, [invoices, processingOrders, inventoryItems]);
   const q = normalizeMahakName(query);
-  const filteredRows = q ? rows.filter(r => normalizeMahakName(r.itemName).includes(q) || normalizeMahakName(r.party).includes(q)) : rows;
+  const filteredRows = q ? rows.filter(r => smartSearchMatch(`${r.itemName} ${r.party}`, q)) : rows;
   const byItem = useMemo(() => {
     const map = {};
     filteredRows.forEach(r => {
@@ -6833,6 +6836,7 @@ const PendingOrders = ({
   // سررسید، همه اینجا و فقط اینجا پرسیده می‌شود — نه در صفحه‌ی مشاهده و نه در ویرایش)
   const [confirmingInv, setConfirmingInv] = useState(null);
   const [pendingFilter, setPendingFilter] = useState('all');
+  const [pendingSearch, setPendingSearch] = useState('');
   const [showOutputsReport, setShowOutputsReport] = useState(false);
   const totalCount = pendingInvoices.length + inTransitPurchases.length + activeProcessing.length + pendingConsignments.length;
   const getPendingRowTs = item => {
@@ -6864,8 +6868,14 @@ const PendingOrders = ({
     }))];
     let filtered = rows;
     if (pendingFilter === 'invoice') filtered = rows.filter(r => r.kind === 'invoice');else if (pendingFilter === 'purchase') filtered = rows.filter(r => r.kind === 'purchase');else if (pendingFilter === 'processing') filtered = rows.filter(r => r.kind === 'processing');else if (pendingFilter === 'consignment') filtered = rows.filter(r => r.kind === 'consignment');
+    if (pendingSearch.trim()) filtered = filtered.filter(({
+      data: d
+    }) => smartSearchMatch([d.customer, d.supplier, d.recipient, d.party, d.description, ...(d.items || []).map(i => {
+      const x = resolveItemDisplay(i, inventoryItems, true).display;
+      return `${x.name || ''} ${x.brand || ''} ${x.tag || ''} ${i.name || ''}`;
+    })].filter(Boolean).join(' '), pendingSearch));
     return filtered.sort((a, b) => pendingFilter === 'oldest' ? a.ts - b.ts : b.ts - a.ts);
-  }, [pendingInvoices, inTransitPurchases, activeProcessing, pendingConsignments, pendingFilter]);
+  }, [pendingInvoices, inTransitPurchases, activeProcessing, pendingConsignments, pendingFilter, pendingSearch, inventoryItems]);
   const kindMeta = {
     invoice: {
       label: 'فاکتور در انتظار',
@@ -7004,6 +7014,18 @@ const PendingOrders = ({
   }, t.count), /*#__PURE__*/React.createElement("div", {
     className: "text-[10px] font-bold text-slate-500 mt-1.5 leading-4 min-h-8 flex items-center justify-center"
   }, t.label)))), /*#__PURE__*/React.createElement("div", {
+    className: "relative mt-3"
+  }, /*#__PURE__*/React.createElement(Search, {
+    size: 16,
+    className: "absolute right-3 top-3 text-slate-400"
+  }), /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    "aria-label": "\u062C\u0633\u062A\u062C\u0648 \u062F\u0631 \u0628\u0627\u0631\u0647\u0627\u06CC \u0631\u0632\u0631\u0648",
+    value: pendingSearch,
+    onChange: e => setPendingSearch(e.target.value),
+    placeholder: "\u062C\u0633\u062A\u062C\u0648: \u06A9\u0627\u0644\u0627\u060C \u0628\u0631\u0646\u062F\u060C \u0645\u0634\u062A\u0631\u06CC...",
+    className: "w-full h-10 pr-9 pl-3 rounded-full border border-slate-200 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+  })), /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-2 mt-3.5 text-[11px]"
   }, /*#__PURE__*/React.createElement("span", {
     className: "text-slate-400 font-bold"
@@ -7609,7 +7631,7 @@ const MergeInventoryModal = ({
       if (!q) return true;
       const hay = `${it.name || ''} ${it.brand || ''} ${it.tag || ''} ${it.id || ''}`;
       return smartSearchMatch(hay, q);
-    }).slice(0, 30);
+    });
   }, [items, search, selectedIds, reservedCounts]);
   const selectedItems = useMemo(() => (items || []).filter(it => selectedIds.includes(it.id)), [items, selectedIds]);
   const group = useMemo(() => [baseItem, ...selectedItems], [baseItem, selectedItems]);
@@ -7867,12 +7889,12 @@ const AddItemForm = ({
     });
     if (val.trim().length > 1 && items && items.length > 0) {
       const seen = new Set();
-      const matches = items.filter(item => smartSearchMatch(item.name, val)).filter(item => {
+      const matches = items.filter(item => smartItemMatch(item, val)).filter(item => {
         const key = item.name + '|' + item.brand + '|' + item.tag;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
-      }).slice(0, 6);
+      });
       setSuggestions(matches);
       setShowSugg(matches.length > 0);
     } else {
@@ -8703,7 +8725,7 @@ const ManualItemModal = ({
     });
     if (linkedItem && linkedItem.name !== val) setLinkedItem(null);
     if (val.length > 1 && items && items.length) {
-      const matches = items.filter(i => smartSearchMatch(i.name, val)).slice(0, 6);
+      const matches = items.filter(i => smartItemMatch(i, val));
       setSuggestions(matches);
       setShowSugg(matches.length > 0);
     } else {
@@ -10120,7 +10142,7 @@ const POS = ({
       const name = normalizePartyName(inv.customer);
       if (!name) return;
       const key = name.toLocaleLowerCase('fa-IR');
-      if (!term || key.includes(term.toLocaleLowerCase('fa-IR'))) {
+      if (smartSearchMatch(name, term)) {
         if (!seen.has(key)) seen.set(key, {
           name,
           count: 0,
@@ -10439,7 +10461,7 @@ const POS = ({
     // Timestamp واقعی هم از همان تاریخِ دستی ساخته می‌شود تا محاسبات وابسته به تاریخ (سررسید، آمار مشتری،
     // مرتب‌سازی گزارش‌ها) هم واقعاً بر همان مبنا باشند، نه تاریخ واقعی سیستم.
     const manualTimestamp = dateIsManualNonToday ? jalaliDisplayDateToTimestamp(date) : null;
-    const finalTimestamp = isEditMode ? dateIsManualNonToday && manualTimestamp ? manualTimestamp : initialData?.timestamp || Date.now() : dateIsManualNonToday && manualTimestamp ? manualTimestamp : Date.now();
+    const finalTimestamp = isEditMode ? dateChangedThisSession && jalaliDisplayDateToTimestamp(date) || initialData?.timestamp || Date.now() : dateIsManualNonToday && manualTimestamp ? manualTimestamp : Date.now();
     // فقط برای یادآوری در گزارش‌ها: این فاکتور با تاریخِ دستیِ متفاوت از امروز ثبت شده است.
     const dateManuallySet = dateIsManualNonToday ? true : isEditMode ? initialData?.dateManuallySet || false : false;
     // تاریخ واقعیِ روزی که این فاکتور واقعاً ثبت شد (سیستمی، نه چیزی که کاربر در فیلد «تاریخ» نوشته).
@@ -10590,12 +10612,11 @@ const POS = ({
     onBlur: e => setDate(normalizeInvoiceDateStr(e.target.value)),
     title: "\u0641\u0631\u0645\u062A: \u0633\u0627\u0644/\u0645\u0627\u0647/\u0631\u0648\u0632 \u2014 \u0646\u06CC\u0627\u0632\u06CC \u0628\u0647 \u0635\u0641\u0631 \u0627\u0628\u062A\u062F\u0627\u06CC\u06CC \u06CC\u0627 \u0627\u0631\u0642\u0627\u0645 \u0641\u0627\u0631\u0633\u06CC \u0646\u06CC\u0633\u062A\u060C \u062E\u0648\u062F\u06A9\u0627\u0631 \u06CC\u06A9\u062F\u0633\u062A \u0645\u06CC\u200C\u0634\u0648\u062F"
   }), dateIsManualNonToday && /*#__PURE__*/React.createElement("div", {
-    className: "text-[10px] text-amber-600 font-bold mt-1.5 flex items-center gap-1.5"
-  }, "\u062A\u0627\u0631\u06CC\u062E \u062F\u0633\u062A\u06CC (\u063A\u06CC\u0631 \u0627\u0632 \u0627\u0645\u0631\u0648\u0632) ", /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => setDate(faDate(new Date())),
-    className: "text-indigo-600 underline hover:text-indigo-800"
-  }, "\u0628\u0627\u0632\u06AF\u0634\u062A \u0628\u0647 \u0627\u0645\u0631\u0648\u0632")), !dateChangedThisSession && isJalaliDateStrDifferentFromToday(date) && initialData?.dateManuallySet && /*#__PURE__*/React.createElement("div", {
+    className: "text-[10px] text-amber-600 font-bold mt-1.5"
+  }, "\u062A\u0627\u0631\u06CC\u062E \u062F\u0633\u062A\u06CC (\u063A\u06CC\u0631 \u0627\u0632 \u0627\u0645\u0631\u0648\u0632)"), /*#__PURE__*/React.createElement(TodayDateButton, {
+    value: date,
+    onPick: setDate
+  }), !dateChangedThisSession && isJalaliDateStrDifferentFromToday(date) && initialData?.dateManuallySet && /*#__PURE__*/React.createElement("div", {
     className: "text-[10px] text-amber-500 font-bold mt-1.5"
   }, "\u0642\u0628\u0644\u0627\u064B \u0628\u0647\u200C\u0635\u0648\u0631\u062A \u062F\u0633\u062A\u06CC \u062B\u0628\u062A \u0634\u062F\u0647"))), /*#__PURE__*/React.createElement("div", {
     className: "flex gap-2.5"
@@ -10620,7 +10641,7 @@ const POS = ({
   }, filtered.length === 0 && /*#__PURE__*/React.createElement("div", {
     className: "p-3 text-[11px] text-slate-400 text-center"
   }, "\u06A9\u0627\u0644\u0627\u06CC\u06CC \u06CC\u0627\u0641\u062A \u0646\u0634\u062F \u2014 \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u06CC\u062F \u0627\u0632 \xAB\u0627\u0641\u0632\u0648\u062F\u0646 \u062F\u0633\u062A\u06CC\xBB \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u06A9\u0646\u06CC\u062F"), (() => {
-    const shownList = filtered.slice(0, 25);
+    const shownList = filtered;
     const allNames = shownList.map(x => x.name);
     return shownList.map(item => {
       const stock = getRealStock(item);
@@ -11599,7 +11620,7 @@ const POS = ({
         name: val
       });
       if (val.length > 1) {
-        const allMatches = items.filter(i => smartSearchMatch(i.name, val)).slice(0, 6);
+        const allMatches = items.filter(i => smartItemMatch(i, val));
         setCartEditSuggestions(allMatches);
         setShowCartEditSugg(allMatches.length > 0);
       } else {
@@ -11805,13 +11826,13 @@ const InvoiceHistory = ({
   const filteredPurchasesReport = useMemo(() => {
     const list = Array.isArray(purchases) ? purchases : [];
     const term = purchaseSearch.trim();
-    const res = term ? list.filter(p => p.supplier.includes(term) || (p.description || '').includes(term)) : list;
+    const res = term ? list.filter(x => smartSearchMatch(`${x.supplier} ${x.description || ''} ${(x.items || []).map(i => `${i.name || ''} ${i.brand || ''} ${i.tag || ''}`).join(' ')}`, term)) : list;
     return [...res].sort((a, b) => b.timestamp - a.timestamp);
   }, [purchases, purchaseSearch]);
   const filteredProcessingReport = useMemo(() => {
     const list = Array.isArray(processingOrders) ? processingOrders : [];
     const term = processingSearch.trim();
-    const res = term ? list.filter(o => (o.recipient || '').includes(term) || (o.description || '').includes(term)) : list;
+    const res = term ? list.filter(x => smartSearchMatch(`${x.recipient || ''} ${x.description || ''} ${(x.items || []).map(i => `${i.name || ''} ${i.brand || ''} ${i.tag || ''}`).join(' ')}`, term)) : list;
     return [...res].sort((a, b) => b.timestamp - a.timestamp);
   }, [processingOrders, processingSearch]);
   // گزارش «پیش‌فروش از بار در راه»: از میان کالاهایی که برای پیش‌فروش قبل از رسیدن، جزو موجودی قابل‌فروش حساب شده‌اند،
@@ -11849,6 +11870,7 @@ const InvoiceHistory = ({
   // و روی همان لیستِ واقعیِ فاکتورها اعمال می‌شود.
   const [filterItemText, setFilterItemText] = useState('');
   const [filterFrom, setFilterFrom] = useState('');
+  const [filterCustomer, setFilterCustomer] = useState('');
   const [filterTo, setFilterTo] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
@@ -11856,10 +11878,11 @@ const InvoiceHistory = ({
     const p = parseJalaliDisplayDate(val);
     return p ? p.jy * 10000 + p.jm * 100 + p.jd : null;
   };
-  const activeFilterCount = [filterItemText, filterFrom, filterTo, filterStatus !== 'all' ? '1' : ''].filter(Boolean).length;
+  const activeFilterCount = [filterCustomer, filterItemText, filterFrom, filterTo, filterStatus !== 'all' ? '1' : ''].filter(Boolean).length;
   const filteredInvoices = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
-    let list = !term ? invoices : invoices.filter(inv => inv.customer.toLowerCase().includes(term) || inv.description && inv.description.toLowerCase().includes(term) || inv.date.includes(term) || (inv.items || []).some(it => it.name && it.name.toLowerCase().includes(term) || it.brand && it.brand.toLowerCase().includes(term) || it.tag && it.tag.toLowerCase().includes(term)));
+    const term = searchTerm.trim();
+    let list = !term ? invoices : invoices.filter(inv => smartSearchMatch(`${inv.customer} ${inv.description || ''} ${inv.date} ${(inv.items || []).map(it => `${it.name || ''} ${it.brand || ''} ${it.tag || ''}`).join(' ')}`, term));
+    if (filterCustomer.trim()) list = list.filter(inv => smartSearchMatch(inv.customer, filterCustomer));
     if (filterItemText.trim()) {
       list = list.filter(inv => (inv.items || []).some(it => smartSearchMatch(`${it.name} ${it.brand || ''} ${it.tag || ''}`, filterItemText)));
     }
@@ -11875,7 +11898,7 @@ const InvoiceHistory = ({
       return k !== null && k <= toKey;
     });
     return list;
-  }, [invoices, searchTerm, filterItemText, filterStatus, filterFrom, filterTo]);
+  }, [invoices, searchTerm, filterCustomer, filterItemText, filterStatus, filterFrom, filterTo]);
   const [sortBy, setSortBy] = useState('date');
   const invWeight = inv => (inv.items || []).reduce((s, it) => s + getItemEffectiveWeight(it), 0);
   const sortedInvoices = useMemo(() => {
@@ -12019,6 +12042,20 @@ const InvoiceHistory = ({
     className: "p-3 border-b border-slate-100 bg-indigo-50/50 flex flex-wrap gap-2 items-end"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
     className: "text-[9px] text-slate-500 font-bold block mb-0.5"
+  }, "\u0645\u0634\u062A\u0631\u06CC"), /*#__PURE__*/React.createElement("input", {
+    list: "invoice-customers",
+    "aria-label": "\u0641\u06CC\u0644\u062A\u0631 \u0645\u0634\u062A\u0631\u06CC",
+    value: filterCustomer,
+    onChange: e => setFilterCustomer(e.target.value),
+    placeholder: "\u0645\u062B\u0644\u0627\u064B \u0645\u0631\u062A\u0636\u06CC \u06A9\u0631\u06CC\u0645\u06CC",
+    className: "p-1.5 rounded-lg border border-slate-200 text-xs w-40"
+  }), /*#__PURE__*/React.createElement("datalist", {
+    id: "invoice-customers"
+  }, [...new Set(invoices.map(i => i.customer).filter(Boolean))].map(c => /*#__PURE__*/React.createElement("option", {
+    key: c,
+    value: c
+  })))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    className: "text-[9px] text-slate-500 font-bold block mb-0.5"
   }, "\u06A9\u0627\u0644\u0627/\u0628\u0631\u0646\u062F"), /*#__PURE__*/React.createElement("input", {
     value: filterItemText,
     onChange: e => setFilterItemText(e.target.value),
@@ -12052,6 +12089,7 @@ const InvoiceHistory = ({
     value: "pending"
   }, "\u062F\u0631 \u0627\u0646\u062A\u0638\u0627\u0631/\u0628\u062E\u0634\u06CC"))), activeFilterCount > 0 && /*#__PURE__*/React.createElement("button", {
     onClick: () => {
+      setFilterCustomer('');
       setFilterItemText('');
       setFilterFrom('');
       setFilterTo('');
@@ -12130,6 +12168,11 @@ const InvoiceHistory = ({
     title: "\u0627\u0646\u0635\u0631\u0627\u0641"
   }, /*#__PURE__*/React.createElement(X, {
     size: 14
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "w-24 shrink-0"
+  }, /*#__PURE__*/React.createElement(TodayDateButton, {
+    value: editingDateVal,
+    onPick: setEditingDateVal
   }))) : /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-1 group"
   }, /*#__PURE__*/React.createElement("div", {
@@ -12601,6 +12644,15 @@ const isJalaliDateStrDifferentFromToday = val => {
   const todayJ = gregorianToJalali(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate());
   return !(parsed.jy === todayJ.jy && parsed.jm === todayJ.jm && parsed.jd === todayJ.jd);
 };
+// دکمه‌ی «تاریخ امروز»: هر وقت تاریخ سند خالی، ناقص یا غیر از امروز باشد نشان داده می‌شود.
+const TodayDateButton = ({
+  value,
+  onPick
+}) => parseJalaliDisplayDate(value) && !isJalaliDateStrDifferentFromToday(value) ? null : /*#__PURE__*/React.createElement("button", {
+  type: "button",
+  onClick: () => onPick(faDate(new Date())),
+  className: "mt-1.5 w-full py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-black hover:bg-amber-100"
+}, "\u062A\u0627\u0631\u06CC\u062E \u0627\u0645\u0631\u0648\u0632");
 // تبدیل رشته‌ی تاریخ فاکتور به Timestamp واقعی (روزِ همان تاریخِ دستی + ساعت/دقیقه‌ی واقعیِ همین لحظه
 // تا ترتیب چند فاکتور در همان روزِ دستی هم حفظ شود). اگر پارس نشد، null برمی‌گرداند.
 const jalaliDisplayDateToTimestamp = val => {
@@ -13628,13 +13680,16 @@ const EditPurchaseModal = ({
     value: supplier,
     onChange: e => setSupplier(e.target.value),
     className: "mt-1 w-full p-3 rounded-xl border border-slate-200"
-  })), /*#__PURE__*/React.createElement("label", {
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
     className: "text-xs font-bold"
   }, "\u062A\u0627\u0631\u06CC\u062E", /*#__PURE__*/React.createElement("input", {
     value: date,
     onChange: e => setDate(e.target.value),
     className: "mt-1 w-full p-3 rounded-xl border border-slate-200",
     dir: "ltr"
+  })), /*#__PURE__*/React.createElement(TodayDateButton, {
+    value: date,
+    onPick: setDate
   })), /*#__PURE__*/React.createElement(JalaliDateField, {
     label: "\u062A\u0627\u0631\u06CC\u062E \u0645\u0648\u0631\u062F \u0627\u0646\u062A\u0638\u0627\u0631",
     value: expectedDate,
@@ -14927,7 +14982,7 @@ const ItemFlowView = ({
   const [selectedId, setSelectedId] = useState('');
   const matches = useMemo(() => {
     if (!search.trim()) return [];
-    return (items || []).filter(it => smartSearchMatch(`${it.name} ${it.brand || ''} ${it.tag || ''}`, search)).slice(0, 8);
+    return (items || []).filter(it => smartSearchMatch(`${it.name} ${it.brand || ''} ${it.tag || ''}`, search));
   }, [items, search]);
   const selectedItem = (items || []).find(i => i.id === selectedId) || null;
   const CATEGORY_MAP = {
@@ -14975,7 +15030,7 @@ const ItemFlowView = ({
     placeholder: "\u0646\u0627\u0645 \u06A9\u0627\u0644\u0627 \u0631\u0627 \u062C\u0633\u062A\u062C\u0648 \u06A9\u0646\u06CC\u062F...",
     className: "w-full p-2.5 pr-8 rounded-full border border-slate-200 bg-white text-sm outline-none focus:border-indigo-400"
   }), matches.length > 0 && !selectedId && /*#__PURE__*/React.createElement("div", {
-    className: "mt-1 bg-white border border-slate-200 rounded-xl shadow-sm divide-y divide-slate-100 overflow-hidden"
+    className: "mt-1 bg-white border border-slate-200 rounded-xl shadow-sm divide-y divide-slate-100 max-h-72 overflow-y-auto"
   }, matches.map(it => /*#__PURE__*/React.createElement("button", {
     key: it.id,
     onClick: () => {
@@ -15856,7 +15911,7 @@ const PurchaseView = ({
   };
   const filteredPurchases = useMemo(() => {
     const term = searchTerm.trim();
-    let list = term ? purchases.filter(p => p.supplier.includes(term) || (p.description || '').includes(term)) : purchases;
+    let list = term ? purchases.filter(x => smartSearchMatch(`${x.supplier} ${x.description || ''} ${(x.items || []).map(i => `${i.name || ''} ${i.brand || ''} ${i.tag || ''}`).join(' ')}`, term)) : purchases;
     if (priorityFilter !== 'all') list = list.filter(p => (p.priority || 'normal') === priorityFilter);
     const rank = {
       urgent: 4,
@@ -15885,8 +15940,8 @@ const PurchaseView = ({
   }), filtered.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "absolute top-full mt-1 right-0 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-30 max-h-56 overflow-y-auto"
   }, (() => {
-    const allNames = filtered.slice(0, 8).map(x => x.name);
-    return filtered.slice(0, 8).map(item => {
+    const allNames = filtered.map(x => x.name);
+    return filtered.map(item => {
       const {
         prefix,
         diff
@@ -15919,12 +15974,18 @@ const PurchaseView = ({
     onChange: e => setSupplier(e.target.value)
   }), /*#__PURE__*/React.createElement("div", {
     className: "flex gap-2"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "w-1/2"
   }, /*#__PURE__*/React.createElement("input", {
-    className: "w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none",
+    "aria-label": "\u062A\u0627\u0631\u06CC\u062E",
+    className: "w-full p-2.5 border border-slate-200 rounded-lg text-sm outline-none",
     value: date,
     onChange: e => setDate(e.target.value),
     dir: "ltr"
-  }), /*#__PURE__*/React.createElement("input", {
+  }), /*#__PURE__*/React.createElement(TodayDateButton, {
+    value: date,
+    onPick: setDate
+  })), /*#__PURE__*/React.createElement("input", {
     className: "w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none",
     placeholder: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A",
     value: description,
@@ -16483,12 +16544,18 @@ const EditProcessingModal = ({
     placeholder: "\u0645\u0642\u0635\u062F / \u06A9\u0627\u0631\u06AF\u0627\u0647 \u067E\u0631\u062F\u0627\u0632\u0634",
     value: recipient,
     onChange: e => setRecipient(e.target.value)
-  }), /*#__PURE__*/React.createElement("input", {
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "w-full"
+  }, /*#__PURE__*/React.createElement("input", {
+    "aria-label": "\u062A\u0627\u0631\u06CC\u062E",
     className: "w-full p-2.5 border border-slate-200 rounded-lg outline-none",
     value: date,
     onChange: e => setDate(e.target.value),
     dir: "ltr"
-  }), /*#__PURE__*/React.createElement("input", {
+  }), /*#__PURE__*/React.createElement(TodayDateButton, {
+    value: date,
+    onPick: setDate
+  })), /*#__PURE__*/React.createElement("input", {
     className: "w-full p-2.5 border border-slate-200 rounded-lg outline-none",
     placeholder: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A",
     value: description,
@@ -16505,7 +16572,7 @@ const EditProcessingModal = ({
     onChange: e => setSearch(e.target.value)
   }), filtered.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "absolute top-full mt-1 right-0 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-30 max-h-56 overflow-y-auto"
-  }, filtered.slice(0, 8).map(item => /*#__PURE__*/React.createElement("div", {
+  }, filtered.map(item => /*#__PURE__*/React.createElement("div", {
     key: item.id,
     onClick: () => addToCart(item),
     className: "px-3 py-2.5 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 last:border-0 text-sm"
@@ -17023,7 +17090,7 @@ const ProcessingView = ({
     onChange: e => setSearch(e.target.value)
   }), filtered.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "absolute top-full mt-1 right-0 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-30 max-h-56 overflow-y-auto"
-  }, filtered.slice(0, 8).map(item => /*#__PURE__*/React.createElement("div", {
+  }, filtered.map(item => /*#__PURE__*/React.createElement("div", {
     key: item.id,
     onClick: () => addToCart(item),
     className: "px-3 py-2.5 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 last:border-0 text-sm"
@@ -17044,12 +17111,18 @@ const ProcessingView = ({
     onChange: e => setRecipient(e.target.value)
   }), /*#__PURE__*/React.createElement("div", {
     className: "flex gap-2"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "w-1/2"
   }, /*#__PURE__*/React.createElement("input", {
-    className: "w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none",
+    "aria-label": "\u062A\u0627\u0631\u06CC\u062E",
+    className: "w-full p-2.5 border border-slate-200 rounded-lg text-sm outline-none",
     value: date,
     onChange: e => setDate(e.target.value),
     dir: "ltr"
-  }), /*#__PURE__*/React.createElement("input", {
+  }), /*#__PURE__*/React.createElement(TodayDateButton, {
+    value: date,
+    onPick: setDate
+  })), /*#__PURE__*/React.createElement("input", {
     className: "w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none",
     placeholder: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A",
     value: description,
@@ -17498,7 +17571,7 @@ const ConsignmentView = ({
       const name = normalizePartyName(c.party);
       if (!name) return;
       const key = name.toLocaleLowerCase('fa-IR');
-      if (!term || name.toLocaleLowerCase('fa-IR').includes(term.toLocaleLowerCase('fa-IR'))) {
+      if (smartSearchMatch(name, term)) {
         if (!seen.has(key)) seen.set(key, {
           name,
           count: 0,
@@ -17562,7 +17635,7 @@ const ConsignmentView = ({
   };
   const filteredList = useMemo(() => {
     const term = searchTerm.trim();
-    let list = term ? consignments.filter(c => c.party.includes(term) || (c.description || '').includes(term)) : consignments;
+    let list = term ? consignments.filter(x => smartSearchMatch(`${x.party} ${x.description || ''} ${(x.items || []).map(i => `${i.name || ''} ${i.brand || ''} ${i.tag || ''}`).join(' ')}`, term)) : consignments;
     if (priorityFilter !== 'all') list = list.filter(c => (c.priority || 'normal') === priorityFilter);
     if (statusFilter !== 'all') list = list.filter(c => c.status === statusFilter);
     const rank = {
@@ -17732,7 +17805,7 @@ const ConsignmentView = ({
     onChange: e => setSearch(e.target.value)
   }), filtered.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "absolute top-full mt-1 right-0 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-30 max-h-56 overflow-y-auto"
-  }, filtered.slice(0, 8).map(item => /*#__PURE__*/React.createElement("div", {
+  }, filtered.map(item => /*#__PURE__*/React.createElement("div", {
     key: item.id,
     onClick: () => addToCart(item),
     className: "px-3 py-2.5 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 last:border-0 text-sm"
@@ -17773,12 +17846,18 @@ const ConsignmentView = ({
     className: "text-[10px] text-slate-400"
   }, p.count, " \u0633\u0646\u062F \xB7 ", p.pending, " \u062F\u0631 \u062C\u0631\u06CC\u0627\u0646 \xB7 \u0630\u062E\u06CC\u0631\u0647 \u0628\u0627 \u0647\u0645\u06CC\u0646 \u0646\u0627\u0645"))))), /*#__PURE__*/React.createElement("div", {
     className: "flex gap-2"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "w-1/2"
   }, /*#__PURE__*/React.createElement("input", {
-    className: "w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none",
+    "aria-label": "\u062A\u0627\u0631\u06CC\u062E",
+    className: "w-full p-2.5 border border-slate-200 rounded-lg text-sm outline-none",
     value: date,
     onChange: e => setDate(e.target.value),
     dir: "ltr"
-  }), /*#__PURE__*/React.createElement("input", {
+  }), /*#__PURE__*/React.createElement(TodayDateButton, {
+    value: date,
+    onPick: setDate
+  })), /*#__PURE__*/React.createElement("input", {
     className: "w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none",
     placeholder: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A",
     value: description,
@@ -18240,12 +18319,18 @@ const EditConsignmentModal = ({
     placeholder: "\u0637\u0631\u0641 \u062D\u0633\u0627\u0628",
     value: party,
     onChange: e => setParty(e.target.value)
-  }), /*#__PURE__*/React.createElement("input", {
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "w-full"
+  }, /*#__PURE__*/React.createElement("input", {
+    "aria-label": "\u062A\u0627\u0631\u06CC\u062E",
     className: "w-full p-2.5 border border-slate-200 rounded-lg outline-none",
     value: date,
     onChange: e => setDate(e.target.value),
     dir: "ltr"
-  }), /*#__PURE__*/React.createElement("input", {
+  }), /*#__PURE__*/React.createElement(TodayDateButton, {
+    value: date,
+    onPick: setDate
+  })), /*#__PURE__*/React.createElement("input", {
     className: "w-full p-2.5 border border-slate-200 rounded-lg outline-none",
     placeholder: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A",
     value: description,
@@ -18263,8 +18348,8 @@ const EditConsignmentModal = ({
   }), filtered.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "absolute top-full mt-1 right-0 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-30 max-h-56 overflow-y-auto"
   }, (() => {
-    const allNames = filtered.slice(0, 8).map(x => x.name);
-    return filtered.slice(0, 8).map(item => {
+    const allNames = filtered.map(x => x.name);
+    return filtered.map(item => {
       const {
         prefix,
         diff

@@ -112,7 +112,7 @@
                         )}
                         <div className="grid grid-cols-2 gap-2.5 mb-3">
                             <input className="col-span-2 w-full p-2.5 border border-slate-200 rounded-lg outline-none focus:border-indigo-500" placeholder="مقصد / کارگاه پردازش" value={recipient} onChange={e => setRecipient(e.target.value)}/>
-                            <input className="w-full p-2.5 border border-slate-200 rounded-lg outline-none" value={date} onChange={e => setDate(e.target.value)} dir="ltr"/>
+                            <div className="w-full"><input aria-label="تاریخ" className="w-full p-2.5 border border-slate-200 rounded-lg outline-none" value={date} onChange={e => setDate(e.target.value)} dir="ltr"/><TodayDateButton value={date} onPick={setDate}/></div>
                             <input className="w-full p-2.5 border border-slate-200 rounded-lg outline-none" placeholder="توضیحات" value={description} onChange={e => setDescription(e.target.value)}/>
                         </div>
                         {itemsEditable && (
@@ -121,7 +121,7 @@
                                 <input className="w-full pl-3 pr-10 py-2.5 rounded-full border border-slate-200 bg-white outline-none focus:border-indigo-500" placeholder="افزودن کالای دیگر از انبار..." value={search} onChange={e => setSearch(e.target.value)}/>
                                 {filtered.length > 0 && (
                                     <div className="absolute top-full mt-1 right-0 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-30 max-h-56 overflow-y-auto">
-                                        {filtered.slice(0, 8).map(item => (
+                                        {filtered.map(item => (
                                             <div key={item.id} onClick={() => addToCart(item)} className="px-3 py-2.5 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 last:border-0 text-sm">
                                                 <div className="font-bold text-slate-700 leading-5 truncate">{item.name}</div>
                                                 <div className="mt-1 text-[10px] text-slate-400 leading-5 whitespace-normal break-words">
@@ -407,7 +407,7 @@
                                 <input className="w-full pl-3 pr-10 py-2.5 rounded-full border border-slate-200 bg-white outline-none focus:border-indigo-500" placeholder="جستجوی کالا برای ارسال..." value={search} onChange={e => setSearch(e.target.value)}/>
                                 {filtered.length > 0 && (
                                     <div className="absolute top-full mt-1 right-0 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-30 max-h-56 overflow-y-auto">
-                                        {filtered.slice(0, 8).map(item => (
+                                        {filtered.map(item => (
                                             <div key={item.id} onClick={() => addToCart(item)} className="px-3 py-2.5 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 last:border-0 text-sm">
                                                 <div className="font-bold text-slate-700 leading-5 truncate">{item.name}</div>
                                                 <div className="mt-1 text-[10px] text-slate-400 leading-5 whitespace-normal break-words">
@@ -422,7 +422,7 @@
                             </div>
                             <input className="w-full p-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-indigo-500" placeholder="مقصد / کارگاه پردازش *" value={recipient} onChange={e => setRecipient(e.target.value)}/>
                             <div className="flex gap-2">
-                                <input className="w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none" value={date} onChange={e => setDate(e.target.value)} dir="ltr"/>
+                                <div className="w-1/2"><input aria-label="تاریخ" className="w-full p-2.5 border border-slate-200 rounded-lg text-sm outline-none" value={date} onChange={e => setDate(e.target.value)} dir="ltr"/><TodayDateButton value={date} onPick={setDate}/></div>
                                 <input className="w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none" placeholder="توضیحات" value={description} onChange={e => setDescription(e.target.value)}/>
                             </div>
                         </div>

@@ -75,6 +75,9 @@
             const todayJ = gregorianToJalali(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate());
             return !(parsed.jy === todayJ.jy && parsed.jm === todayJ.jm && parsed.jd === todayJ.jd);
         };
+        // دکمه‌ی «تاریخ امروز»: هر وقت تاریخ سند خالی، ناقص یا غیر از امروز باشد نشان داده می‌شود.
+        const TodayDateButton = ({ value, onPick }) => (parseJalaliDisplayDate(value) && !isJalaliDateStrDifferentFromToday(value)) ? null :
+            <button type="button" onClick={() => onPick(faDate(new Date()))} className="mt-1.5 w-full py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-black hover:bg-amber-100">تاریخ امروز</button>;
         // تبدیل رشته‌ی تاریخ فاکتور به Timestamp واقعی (روزِ همان تاریخِ دستی + ساعت/دقیقه‌ی واقعیِ همین لحظه
         // تا ترتیب چند فاکتور در همان روزِ دستی هم حفظ شود). اگر پارس نشد، null برمی‌گرداند.
         const jalaliDisplayDateToTimestamp = (val) => {

@@ -58,7 +58,7 @@
 
             const filteredPurchases = useMemo(() => {
                 const term = searchTerm.trim();
-                let list = term ? purchases.filter(p => p.supplier.includes(term) || (p.description || '').includes(term)) : purchases;
+                let list = term ? purchases.filter(x => smartSearchMatch(`${x.supplier} ${x.description || ''} ${(x.items || []).map(i => `${i.name || ''} ${i.brand || ''} ${i.tag || ''}`).join(' ')}`, term)) : purchases;
                 if (priorityFilter !== 'all') list = list.filter(p => (p.priority || 'normal') === priorityFilter);
                 const rank = {urgent:4,high:3,normal:2,low:1};
                 return [...list].sort((a,b)=> sortBy==='priority' ? (rank[b.priority||'normal']-rank[a.priority||'normal'] || b.timestamp-a.timestamp) : sortBy==='oldest' ? a.timestamp-b.timestamp : b.timestamp-a.timestamp);
@@ -73,7 +73,7 @@
                                 <input className="w-full pl-3 pr-10 py-2.5 rounded-full border border-slate-200 bg-white outline-none focus:border-indigo-500" placeholder="جستجوی کالای موجود در انبار..." value={search} onChange={e => setSearch(e.target.value)}/>
                                 {filtered.length > 0 && (
                                     <div className="absolute top-full mt-1 right-0 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-30 max-h-56 overflow-y-auto">
-                                        {(() => { const allNames = filtered.slice(0, 8).map(x => x.name); return filtered.slice(0, 8).map(item => { const { prefix, diff } = splitNameDiff(allNames, item.name); return (
+                                        {(() => { const allNames = filtered.map(x => x.name); return filtered.map(item => { const { prefix, diff } = splitNameDiff(allNames, item.name); return (
                                             <div key={item.id} onClick={() => addExisting(item)} className="px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 last:border-0 text-sm flex justify-between items-center gap-2">
                                                 <span className="font-bold text-slate-700 truncate">{prefix}{diff && <span className={`mr-1 px-1 rounded border ${stringToBadgeColor(diff)}`}>{diff}</span>}</span>
                                                 <span className="text-xs text-left shrink-0 flex items-center gap-1"><ItemDistinguishBadges item={item}/> <span className="text-slate-300 font-mono">#{item.id.slice(-6)}</span></span>
@@ -85,7 +85,7 @@
                             <button onClick={() => setShowNewItem(true)} className="w-full py-2.5 bg-indigo-50 text-indigo-700 rounded-full border border-indigo-200 font-bold text-sm flex items-center justify-center gap-2 hover:bg-indigo-100 transition"><FilePlus size={16}/> کالای جدید (خارج از انبار)</button>
                             <input className="w-full p-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-indigo-500" placeholder="نام فروشنده / تامین‌کننده *" value={supplier} onChange={e => setSupplier(e.target.value)}/>
                             <div className="flex gap-2">
-                                <input className="w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none" value={date} onChange={e => setDate(e.target.value)} dir="ltr"/>
+                                <div className="w-1/2"><input aria-label="تاریخ" className="w-full p-2.5 border border-slate-200 rounded-lg text-sm outline-none" value={date} onChange={e => setDate(e.target.value)} dir="ltr"/><TodayDateButton value={date} onPick={setDate}/></div>
                                 <input className="w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none" placeholder="توضیحات" value={description} onChange={e => setDescription(e.target.value)}/>
                             </div>
                             <div>

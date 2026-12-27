@@ -13,13 +13,13 @@
             const filteredPurchasesReport = useMemo(() => {
                 const list = Array.isArray(purchases) ? purchases : [];
                 const term = purchaseSearch.trim();
-                const res = term ? list.filter(p => p.supplier.includes(term) || (p.description||'').includes(term)) : list;
+                const res = term ? list.filter(x => smartSearchMatch(`${x.supplier} ${x.description || ''} ${(x.items || []).map(i => `${i.name || ''} ${i.brand || ''} ${i.tag || ''}`).join(' ')}`, term)) : list;
                 return [...res].sort((a,b) => b.timestamp - a.timestamp);
             }, [purchases, purchaseSearch]);
             const filteredProcessingReport = useMemo(() => {
                 const list = Array.isArray(processingOrders) ? processingOrders : [];
                 const term = processingSearch.trim();
-                const res = term ? list.filter(o => (o.recipient||'').includes(term) || (o.description||'').includes(term)) : list;
+                const res = term ? list.filter(x => smartSearchMatch(`${x.recipient || ''} ${x.description || ''} ${(x.items || []).map(i => `${i.name || ''} ${i.brand || ''} ${i.tag || ''}`).join(' ')}`, term)) : list;
                 return [...res].sort((a,b) => b.timestamp - a.timestamp);
             }, [processingOrders, processingSearch]);
             // گزارش «پیش‌فروش از بار در راه»: از میان کالاهایی که برای پیش‌فروش قبل از رسیدن، جزو موجودی قابل‌فروش حساب شده‌اند،
@@ -48,23 +48,16 @@
             // و روی همان لیستِ واقعیِ فاکتورها اعمال می‌شود.
             const [filterItemText, setFilterItemText] = useState('');
             const [filterFrom, setFilterFrom] = useState('');
+            const [filterCustomer, setFilterCustomer] = useState('');
             const [filterTo, setFilterTo] = useState('');
             const [filterStatus, setFilterStatus] = useState('all');
             const [showFilters, setShowFilters] = useState(false);
             const jalaliDateKey = (val) => { const p = parseJalaliDisplayDate(val); return p ? p.jy * 10000 + p.jm * 100 + p.jd : null; };
-            const activeFilterCount = [filterItemText, filterFrom, filterTo, filterStatus !== 'all' ? '1' : ''].filter(Boolean).length;
+            const activeFilterCount = [filterCustomer, filterItemText, filterFrom, filterTo, filterStatus !== 'all' ? '1' : ''].filter(Boolean).length;
             const filteredInvoices = useMemo(() => {
-                const term = searchTerm.toLowerCase().trim();
-                let list = !term ? invoices : invoices.filter(inv =>
-                    inv.customer.toLowerCase().includes(term) ||
-                    (inv.description && inv.description.toLowerCase().includes(term)) ||
-                    inv.date.includes(term) ||
-                    (inv.items || []).some(it =>
-                        (it.name && it.name.toLowerCase().includes(term)) ||
-                        (it.brand && it.brand.toLowerCase().includes(term)) ||
-                        (it.tag && it.tag.toLowerCase().includes(term))
-                    )
-                );
+                const term = searchTerm.trim();
+                let list = !term ? invoices : invoices.filter(inv => smartSearchMatch(`${inv.customer} ${inv.description || ''} ${inv.date} ${(inv.items || []).map(it => `${it.name || ''} ${it.brand || ''} ${it.tag || ''}`).join(' ')}`, term));
+                if (filterCustomer.trim()) list = list.filter(inv => smartSearchMatch(inv.customer, filterCustomer));
                 if (filterItemText.trim()) {
                     list = list.filter(inv => (inv.items || []).some(it => smartSearchMatch(`${it.name} ${it.brand || ''} ${it.tag || ''}`, filterItemText)));
                 }
@@ -73,7 +66,7 @@
                 if (fromKey !== null) list = list.filter(inv => { const k = jalaliDateKey(inv.date); return k !== null && k >= fromKey; });
                 if (toKey !== null) list = list.filter(inv => { const k = jalaliDateKey(inv.date); return k !== null && k <= toKey; });
                 return list;
-            }, [invoices, searchTerm, filterItemText, filterStatus, filterFrom, filterTo]);
+            }, [invoices, searchTerm, filterCustomer, filterItemText, filterStatus, filterFrom, filterTo]);
             const [sortBy, setSortBy] = useState('date');
             const invWeight = inv => (inv.items || []).reduce((s, it) => s + getItemEffectiveWeight(it), 0);
             const sortedInvoices = useMemo(() => {
@@ -147,6 +140,11 @@
                     {showFilters && (
                         <div className="p-3 border-b border-slate-100 bg-indigo-50/50 flex flex-wrap gap-2 items-end">
                             <div>
+                                <label className="text-[9px] text-slate-500 font-bold block mb-0.5">مشتری</label>
+                                <input list="invoice-customers" aria-label="فیلتر مشتری" value={filterCustomer} onChange={e => setFilterCustomer(e.target.value)} placeholder="مثلاً مرتضی کریمی" className="p-1.5 rounded-lg border border-slate-200 text-xs w-40" />
+                                <datalist id="invoice-customers">{[...new Set(invoices.map(i => i.customer).filter(Boolean))].map(c => <option key={c} value={c}/>)}</datalist>
+                            </div>
+                            <div>
                                 <label className="text-[9px] text-slate-500 font-bold block mb-0.5">کالا/برند</label>
                                 <input value={filterItemText} onChange={e => setFilterItemText(e.target.value)} placeholder="مثلاً زردچوبه" className="p-1.5 rounded-lg border border-slate-200 text-xs w-32" />
                             </div>
@@ -166,7 +164,7 @@
                                     <option value="pending">در انتظار/بخشی</option>
                                 </select>
                             </div>
-                            {activeFilterCount > 0 && <button onClick={() => { setFilterItemText(''); setFilterFrom(''); setFilterTo(''); setFilterStatus('all'); }} className="text-[10px] text-red-500 font-bold hover:underline mb-1.5">پاک‌کردن فیلترها</button>}
+                            {activeFilterCount > 0 && <button onClick={() => { setFilterCustomer(''); setFilterItemText(''); setFilterFrom(''); setFilterTo(''); setFilterStatus('all'); }} className="text-[10px] text-red-500 font-bold hover:underline mb-1.5">پاک‌کردن فیلترها</button>}
                             <span className="text-[10px] text-indigo-600 font-bold mb-1.5 mr-auto">نمایش {formatNumber(sortedInvoices.length)} سند</span>
                         </div>
                     )}
@@ -201,6 +199,7 @@
                                                     />
                                                     <button onClick={() => saveEditDate(inv)} className="p-1 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600" title="ذخیره"><Check size={14}/></button>
                                                     <button onClick={() => setEditingDateId(null)} className="p-1 bg-slate-200 text-slate-600 rounded-lg hover:bg-slate-300" title="انصراف"><X size={14}/></button>
+                                                    <div className="w-24 shrink-0"><TodayDateButton value={editingDateVal} onPick={setEditingDateVal}/></div>
                                                 </div>
                                             ) : (
                                                 <div className="flex items-center gap-1 group">

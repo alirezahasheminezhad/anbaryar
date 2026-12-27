@@ -194,7 +194,7 @@
                     const name = normalizePartyName(c.party);
                     if (!name) return;
                     const key = name.toLocaleLowerCase('fa-IR');
-                    if (!term || name.toLocaleLowerCase('fa-IR').includes(term.toLocaleLowerCase('fa-IR'))) {
+                    if (smartSearchMatch(name, term)) {
                         if (!seen.has(key)) seen.set(key, { name, count: 0, pending: 0 });
                         const x = seen.get(key); x.count++; if (c.status === 'pending') x.pending++;
                     }
@@ -235,7 +235,7 @@
 
             const filteredList = useMemo(() => {
                 const term = searchTerm.trim();
-                let list = term ? consignments.filter(c => c.party.includes(term) || (c.description || '').includes(term)) : consignments;
+                let list = term ? consignments.filter(x => smartSearchMatch(`${x.party} ${x.description || ''} ${(x.items || []).map(i => `${i.name || ''} ${i.brand || ''} ${i.tag || ''}`).join(' ')}`, term)) : consignments;
                 if (priorityFilter !== 'all') list = list.filter(c => (c.priority || 'normal') === priorityFilter);
                 if (statusFilter !== 'all') list = list.filter(c => c.status === statusFilter);
                 const rank={urgent:4,high:3,normal:2,low:1};
@@ -330,7 +330,7 @@
                                 <input className="w-full pl-3 pr-10 py-2.5 rounded-full border border-slate-200 bg-white outline-none focus:border-indigo-500" placeholder="جستجوی کالا از انبار..." value={search} onChange={e => setSearch(e.target.value)}/>
                                 {filtered.length > 0 && (
                                     <div className="absolute top-full mt-1 right-0 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-30 max-h-56 overflow-y-auto">
-                                        {filtered.slice(0, 8).map(item => (
+                                        {filtered.map(item => (
                                             <div key={item.id} onClick={() => addToCart(item)} className="px-3 py-2.5 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 last:border-0 text-sm">
                                                 <div className="font-bold text-slate-700 leading-5 truncate">{item.name}</div>
                                                 <div className="mt-1 text-[10px] text-slate-400 leading-5 whitespace-normal break-words">
@@ -357,7 +357,7 @@
                                 )}
                             </div>
                             <div className="flex gap-2">
-                                <input className="w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none" value={date} onChange={e => setDate(e.target.value)} dir="ltr"/>
+                                <div className="w-1/2"><input aria-label="تاریخ" className="w-full p-2.5 border border-slate-200 rounded-lg text-sm outline-none" value={date} onChange={e => setDate(e.target.value)} dir="ltr"/><TodayDateButton value={date} onPick={setDate}/></div>
                                 <input className="w-1/2 p-2.5 border border-slate-200 rounded-lg text-sm outline-none" placeholder="توضیحات" value={description} onChange={e => setDescription(e.target.value)}/>
                             </div>
                         </div>
@@ -569,7 +569,7 @@
                         </div>
                         <div className="grid grid-cols-2 gap-2.5 mb-3">
                             <input className="col-span-2 w-full p-2.5 border border-slate-200 rounded-lg outline-none focus:border-indigo-500" placeholder="طرف حساب" value={party} onChange={e => setParty(e.target.value)}/>
-                            <input className="w-full p-2.5 border border-slate-200 rounded-lg outline-none" value={date} onChange={e => setDate(e.target.value)} dir="ltr"/>
+                            <div className="w-full"><input aria-label="تاریخ" className="w-full p-2.5 border border-slate-200 rounded-lg outline-none" value={date} onChange={e => setDate(e.target.value)} dir="ltr"/><TodayDateButton value={date} onPick={setDate}/></div>
                             <input className="w-full p-2.5 border border-slate-200 rounded-lg outline-none" placeholder="توضیحات" value={description} onChange={e => setDescription(e.target.value)}/>
                         </div>
                         <div className="relative mb-3">
@@ -577,7 +577,7 @@
                             <input className="w-full pl-3 pr-10 py-2.5 rounded-full border border-slate-200 bg-white outline-none focus:border-indigo-500" placeholder="افزودن کالای دیگر از انبار..." value={search} onChange={e => setSearch(e.target.value)}/>
                             {filtered.length > 0 && (
                                 <div className="absolute top-full mt-1 right-0 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-30 max-h-56 overflow-y-auto">
-                                    {(() => { const allNames = filtered.slice(0, 8).map(x => x.name); return filtered.slice(0, 8).map(item => { const { prefix, diff } = splitNameDiff(allNames, item.name); return (
+                                    {(() => { const allNames = filtered.map(x => x.name); return filtered.map(item => { const { prefix, diff } = splitNameDiff(allNames, item.name); return (
                                         <div key={item.id} onClick={() => addExisting(item)} className="px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 last:border-0 text-sm flex justify-between items-center gap-2">
                                             <span className="font-bold text-slate-700 truncate">{prefix}{diff && <span className={`mr-1 px-1 rounded border ${stringToBadgeColor(diff)}`}>{diff}</span>}</span>
                                             <span className="text-xs text-left shrink-0 flex items-center gap-1"><ItemDistinguishBadges item={item}/> <span className="text-slate-300 font-mono">#{item.id.slice(-6)}</span></span>

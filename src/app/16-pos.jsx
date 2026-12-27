@@ -177,7 +177,7 @@
                     const name = normalizePartyName(inv.customer);
                     if (!name) return;
                     const key = name.toLocaleLowerCase('fa-IR');
-                    if (!term || key.includes(term.toLocaleLowerCase('fa-IR'))) {
+                    if (smartSearchMatch(name, term)) {
                         if (!seen.has(key)) seen.set(key, { name, count: 0, lastDate: inv.date || '' });
                         const x = seen.get(key); x.count++; if (String(inv.date || '') > String(x.lastDate || '')) x.lastDate = inv.date;
                     }
@@ -395,7 +395,7 @@
                 // مرتب‌سازی گزارش‌ها) هم واقعاً بر همان مبنا باشند، نه تاریخ واقعی سیستم.
                 const manualTimestamp = dateIsManualNonToday ? jalaliDisplayDateToTimestamp(date) : null;
                 const finalTimestamp = isEditMode
-                    ? (dateIsManualNonToday && manualTimestamp ? manualTimestamp : (initialData?.timestamp || Date.now()))
+                    ? ((dateChangedThisSession && jalaliDisplayDateToTimestamp(date)) || initialData?.timestamp || Date.now())
                     : (dateIsManualNonToday && manualTimestamp ? manualTimestamp : Date.now());
                 // فقط برای یادآوری در گزارش‌ها: این فاکتور با تاریخِ دستیِ متفاوت از امروز ثبت شده است.
                 const dateManuallySet = dateIsManualNonToday ? true : (isEditMode ? (initialData?.dateManuallySet || false) : false);
@@ -477,7 +477,8 @@
                                 <div className="flex flex-col items-stretch">
                                     <label className="block text-[11px] font-bold text-slate-500 mb-1">تاریخ فاکتور</label>
                                     <input className={`w-full h-9 px-4 rounded-2xl border text-sm font-bold text-center tabular-nums outline-none transition focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 ${dateIsManualNonToday ? 'border-amber-400 bg-amber-50' : 'border-slate-200 bg-slate-50/70'}`} placeholder="تاریخ" value={date} onChange={e => setDate(e.target.value)} onBlur={e => setDate(normalizeInvoiceDateStr(e.target.value))} title="فرمت: سال/ماه/روز — نیازی به صفر ابتدایی یا ارقام فارسی نیست، خودکار یکدست می‌شود" />
-                                    {dateIsManualNonToday && <div className="text-[10px] text-amber-600 font-bold mt-1.5 flex items-center gap-1.5">تاریخ دستی (غیر از امروز) <button type="button" onClick={() => setDate(faDate(new Date()))} className="text-indigo-600 underline hover:text-indigo-800">بازگشت به امروز</button></div>}
+                                    {dateIsManualNonToday && <div className="text-[10px] text-amber-600 font-bold mt-1.5">تاریخ دستی (غیر از امروز)</div>}
+                                    <TodayDateButton value={date} onPick={setDate}/>
                                     {!dateChangedThisSession && isJalaliDateStrDifferentFromToday(date) && initialData?.dateManuallySet && <div className="text-[10px] text-amber-500 font-bold mt-1.5">قبلاً به‌صورت دستی ثبت شده</div>}
                                 </div>
                             </div>
@@ -498,7 +499,7 @@
                                             {filtered.length === 0 && (
                                                 <div className="p-3 text-[11px] text-slate-400 text-center">کالایی یافت نشد — می‌توانید از «افزودن دستی» استفاده کنید</div>
                                             )}
-                                            {(() => { const shownList = filtered.slice(0, 25); const allNames = shownList.map(x => x.name); return shownList.map(item => {
+                                            {(() => { const shownList = filtered; const allNames = shownList.map(x => x.name); return shownList.map(item => {
                                                 const stock = getRealStock(item);
                                                 const incomingSellable = sellableIncomingMap[item.id] || 0;
                                                 const { prefix, diff } = splitNameDiff(allNames, item.name);
@@ -924,7 +925,7 @@
                                                     const val = e.target.value;
                                                     setEditingCartItem({...editingCartItem, name: val});
                                                     if (val.length > 1) {
-                                                        const allMatches = items.filter(i => smartSearchMatch(i.name, val)).slice(0, 6);
+                                                        const allMatches = items.filter(i => smartItemMatch(i, val));
                                                         setCartEditSuggestions(allMatches);
                                                         setShowCartEditSugg(allMatches.length > 0);
                                                     } else {
